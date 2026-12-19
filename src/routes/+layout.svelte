@@ -15,10 +15,7 @@
 
 <div class="shell">
 	<header class="topbar">
-		<svg class="logo" width="30" height="21" viewBox="0 0 30 21" fill="none" aria-hidden="true">
-			<rect width="30" height="21" rx="6" fill="var(--primary-600)" />
-			<path d="M12 6L21 10.5L12 15V6Z" fill="white" />
-		</svg>
+		<img src="/favicon.svg" alt="" width="36" height="36" />
 		<h1>{$_('title')}</h1>
 
 		<CoffeeLink />
