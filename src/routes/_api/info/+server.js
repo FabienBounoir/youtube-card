@@ -1,5 +1,6 @@
 import { error, json } from "@sveltejs/kit";
 import { youtube } from "@googleapis/youtube";
+import { formatDuration } from "$lib/video";
 
 import dayjs from "dayjs";
 import "dayjs/locale/fr";
@@ -24,16 +25,109 @@ function countryToFlag(countryCode) {
 }
 
 
+const CHANNEL_PARTS = ["snippet", "statistics", "brandingSettings"];
+
+/**
+ * @param {any} client
+ * @param {string} channel "@handle", channel id or old user name
+ */
+const findChannelInfo = async (client, channel) => {
+    const filters = channel.startsWith("@")
+        ? [{ forHandle: channel }]
+        : /^UC[\w-]{22}$/.test(channel)
+            ? [{ id: [channel] }]
+            : [{ forUsername: channel }, { forHandle: `@${channel}` }];
+
+    for (const filter of filters) {
+        const response = await client.channels.list({ part: CHANNEL_PARTS, ...filter });
+        if (response?.data?.items?.[0]) return response.data.items[0];
+    }
+    return null;
+};
+
+/** The part of the banner YouTube shows on a computer. @param {any} channelInfo */
+const bannerUrl = (channelInfo) => {
+    const url = channelInfo?.brandingSettings?.image?.bannerExternalUrl;
+    return url && `${url}=w1138-fcrop64=1,00005a57ffffa5a8-k-c0xffffffff-no-nd-rj`;
+};
+
+/**
+ * @param {any} client
+ * @param {string} channelId
+ */
+const latestVideos = async (client, channelId) => {
+    // "UULF" is the uploads playlist without Shorts and lives. It is not documented, so fall back on
+    // "UU", the official one with everything.
+    for (const prefix of ["UULF", "UU"]) {
+        try {
+            const response = await client.playlistItems.list({
+                part: ["snippet"],
+                playlistId: prefix + channelId.slice(2),
+                maxResults: 3
+            });
+            const items = response?.data?.items || [];
+            if (!items.length) continue;
+            return await Promise.all(items.map(async ({ snippet }) => ({
+                title: snippet.title,
+                thumbnail: await imageToBase64(snippet.thumbnails?.high?.url || snippet.thumbnails?.default?.url)
+            })));
+        } catch {
+            // no such playlist: the card does without the videos
+        }
+    }
+    return [];
+};
+
+/**
+ * @param {any} client
+ * @param {any} channelInfo
+ */
+const channelDetails = async (client, channelInfo) => {
+    const logo = channelInfo?.snippet?.thumbnails?.medium?.url || channelInfo?.snippet?.thumbnails?.default?.url;
+    const bannerLink = bannerUrl(channelInfo);
+    const [channelLogo, banner, videos] = await Promise.all([
+        imageToBase64(logo),
+        bannerLink ? imageToBase64(bannerLink) : "",
+        latestVideos(client, channelInfo.id)
+    ]);
+    return {
+        channel: channelInfo?.snippet?.title || "Channel not found",
+        handle: channelInfo?.snippet?.customUrl || "",
+        channelLogoUrl: logo,
+        channelLogo,
+        banner,
+        videos,
+        subscribers: formatViews(channelInfo?.statistics?.subscriberCount),
+        videoCount: formatViews(channelInfo?.statistics?.videoCount)
+    };
+};
+
 /**
  * @type {import("./$types").RequestHandler}
  */
 export const POST = async ({ request }) => {
-    const { videoId, language } = await request.json();
+    const { videoId, commentId, channel, language } = await request.json();
 
     const youtubeClient = youtube({
         auth: import.meta.env.VITE_GOOGLE_API_KEY,
         version: "v3",
     });
+
+    if (!videoId) {
+        if (typeof channel !== "string" || !channel) return error(400, "Missing link");
+        const channelInfo = await findChannelInfo(youtubeClient, channel);
+        if (!channelInfo) return error(404, "Channel not found");
+
+        const details = await channelDetails(youtubeClient, channelInfo);
+        return json({
+            ...details,
+            isChannel: true,
+            title: details.channel,
+            // the picture behind the card and in the recent list
+            thumbnail: details.banner || details.channelLogo,
+            thumbnailUrl: bannerUrl(channelInfo) || channelInfo.snippet?.thumbnails?.medium?.url
+        });
+    }
 
     /**
      * @type {import("googleapis").youtube_v3.Schema$VideoListResponse}
@@ -48,13 +142,24 @@ export const POST = async ({ request }) => {
         return error(404, "Video not found");
     }
 
+    let comment;
+    if (typeof commentId === "string" && commentId) {
+        const commentResponse = await youtubeClient.comments.list({
+            part: ["snippet"],
+            id: [commentId],
+            textFormat: "plainText"
+        });
+        comment = commentResponse?.data?.items?.[0]?.snippet;
+        if (!comment) return error(404, "Comment not found");
+    }
+
     const channelId = videoResponse.data.items[0].snippet.channelId;
 
     /**
      * @type {import("@googleapis").youtube_v3.Schema$ChannelListResponse}
      */
     const channelResponse = await youtubeClient.channels.list({
-        part: ["snippet", "contentDetails", "statistics"],
+        part: CHANNEL_PARTS,
         id: channelId
     });
 
@@ -70,19 +175,23 @@ export const POST = async ({ request }) => {
     return json({
         thumbnailUrl: videoInfo?.snippet?.thumbnails?.maxres?.url || videoInfo?.snippet?.thumbnails?.high?.url || videoInfo?.snippet?.thumbnails?.default?.url,
         thumbnail: await imageToBase64(videoInfo?.snippet?.thumbnails?.maxres?.url || videoInfo?.snippet?.thumbnails?.high?.url || videoInfo?.snippet?.thumbnails?.default?.url),
-        channelLogoUrl: channelInfo?.snippet.thumbnails?.default?.url,
-        channelLogo: await imageToBase64(channelInfo?.snippet.thumbnails?.default?.url),
+        ...(await channelDetails(youtubeClient, channelInfo)),
         title: videoInfo?.snippet?.title || "Title not found",
-        channel: channelInfo?.snippet?.title || "Channel not found",
-        subscribers: formatViews(channelInfo?.statistics?.subscriberCount),
         views: formatViews(videoInfo?.statistics.viewCount),
         likes: formatViews(videoInfo?.statistics?.likeCount),
         time: dayjs(videoInfo?.snippet?.publishedAt).fromNow(),
-        duration: dayjs.duration(videoInfo?.contentDetails?.duration).format("mm:ss"),
+        duration: formatDuration(dayjs.duration(videoInfo?.contentDetails?.duration).asSeconds()),
         isLive: videoInfo?.snippet?.liveBroadcastContent === "live",
         viewers: formatViews(videoInfo?.liveStreamingDetails?.concurrentViewers) || 0,
         isUpcoming: videoInfo?.snippet?.liveBroadcastContent === "upcoming",
-        startDate: formatDate(videoInfo?.liveStreamingDetails?.scheduledStartTime)
+        startDate: formatDate(videoInfo?.liveStreamingDetails?.scheduledStartTime),
+        comment: comment && {
+            author: comment.authorDisplayName || "",
+            avatar: comment.authorProfileImageUrl ? await imageToBase64(comment.authorProfileImageUrl.replace(/=s\d+/, "=s176")) : "",
+            text: comment.textDisplay || "",
+            likes: formatViews(comment.likeCount),
+            time: dayjs(comment.publishedAt).fromNow()
+        }
     })
 };
 
@@ -180,7 +289,7 @@ const imageToBase64 = async (url) => {
         const imageData = await response.arrayBuffer();
 
         const base64Image = Buffer.from(imageData).toString('base64');
-        return `data: image / png; base64, ${base64Image}`;
+        return `data:${response.headers.get("content-type") || "image/jpeg"};base64,${base64Image}`;
     } catch (error) {
         console.error('Error while converting image to base64 :', error);
         throw error;

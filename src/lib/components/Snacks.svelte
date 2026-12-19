@@ -7,7 +7,7 @@
 </script>
 
 {#if $snacks.length}
-	<ul>
+	<ul role="status">
 		{#each $snacks as snack (snack._id)}
 			<li in:slide={{ duration: 300 }} out:slide>
 				<div in:scale={{ delay: 150 }} out:scale class="delete">
@@ -36,9 +36,8 @@
 	li {
 		position: relative;
 		margin-top: 1em;
-		background-color: rgb(29, 29, 29);
-		border: 1px solid currentColor;
-		color: var(--primary-200);
+		background-color: var(--raised);
+		color: var(--text);
 		border-radius: 1em;
 		padding: 1em;
 		transform-origin: inherit;

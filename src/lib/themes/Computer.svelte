@@ -235,7 +235,7 @@
 				border: 2px solid transparent;
 				border-radius: 4px;
 				padding: 2px 4px;
-				margin: 8px -4px -2px -4px;
+				margin: 8px -6px -2px -6px;
 
 				&:hover {
 					background-color: rgba(66, 133, 244, 0.1);

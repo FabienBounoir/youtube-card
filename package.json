@@ -33,6 +33,7 @@
 		"@vercel/analytics": "^1.2.2",
 		"dayjs": "^1.11.10",
 		"html-to-image": "^1.11.11",
+		"mediabunny": "^1.66.8",
 		"modern-screenshot": "^4.5.4",
 		"svelte-i18n": "^4.0.1"
 	}

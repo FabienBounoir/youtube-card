@@ -1,0 +1,286 @@
+<script>
+	import { _ } from 'svelte-i18n';
+	import { findVideoId, formatDuration } from '$lib/video';
+
+	/**
+	 * `start` is the second at which the card appears, `image` a 16:9 capture of that moment.
+	 * Entries marked `placeholder` only show in development, never on the live site.
+	 * @type {{ url: string, start: number, title: string, channel: string, image: string, logo?: string, placeholder?: boolean }[]}
+	 */
+	const examples = [
+		{
+			url: 'https://www.youtube.com/watch?v=jNQXAC9IVRw',
+			start: 4,
+			title: 'Titre de la vidéo',
+			channel: 'Créateur 1',
+			image: '/testimonials/example.png',
+			placeholder: true
+		},
+		{
+			url: 'https://www.youtube.com/watch?v=jNQXAC9IVRw',
+			start: 8,
+			title: 'Titre de la vidéo',
+			channel: 'Créateur 2',
+			image: '/testimonials/example.png',
+			placeholder: true
+		},
+		{
+			url: 'https://www.youtube.com/watch?v=jNQXAC9IVRw',
+			start: 12,
+			title: 'Titre de la vidéo',
+			channel: 'Créateur 3',
+			image: '/testimonials/example.png',
+			placeholder: true
+		}
+	];
+
+	const visible = examples.filter((item) => import.meta.env.DEV || !item.placeholder);
+
+	/** @type {HTMLDialogElement} */
+	let dialog;
+
+	/** @type {(typeof examples)[number] | null} */
+	let playing = null;
+
+	const play = (/** @type {(typeof examples)[number]} */ item) => {
+		playing = item;
+		dialog.showModal();
+	};
+</script>
+
+{#if visible.length}
+	<section>
+		<h2>{$_('examples.title')}</h2>
+
+		<ul class:single={visible.length === 1}>
+			{#each visible as item}
+				<li>
+					<button
+						type="button"
+						class="screen"
+						aria-label={$_('examples.play', { values: { title: item.title } })}
+						on:click={() => play(item)}
+					>
+						<img src={item.image} alt="" loading="lazy" />
+						<span>▶ {formatDuration(item.start)}</span>
+					</button>
+
+					<div class="about">
+						{#if item.logo}
+							<img src={item.logo} alt="" loading="lazy" />
+						{/if}
+						<div>
+							<h3>{item.title}</h3>
+							<p>{item.channel}</p>
+						</div>
+					</div>
+				</li>
+			{/each}
+		</ul>
+
+		<p class="invite">
+			{$_('examples.invite')}
+			<a href="https://www.linkedin.com/in/bouns/" target="_blank" rel="noopener"
+				>{$_('examples.send')}</a
+			>
+		</p>
+	</section>
+
+	<!-- Escape and the close button both end in on:close, which removes the player and stops the sound. -->
+	<!-- svelte-ignore a11y-click-events-have-key-events a11y-no-noninteractive-element-interactions -->
+	<dialog
+		bind:this={dialog}
+		aria-label={playing?.title}
+		on:close={() => (playing = null)}
+		on:click|self={() => dialog.close()}
+	>
+		{#if playing}
+			<div class="player">
+				<div class="bar">
+					<p>{playing.title}</p>
+					<button type="button" on:click={() => dialog.close()}>{$_('examples.close')}</button>
+				</div>
+				<iframe
+					src="https://www.youtube-nocookie.com/embed/{findVideoId(
+						playing.url
+					)}?start={playing.start}&autoplay=1"
+					title={playing.title}
+					allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+					allowfullscreen
+					referrerpolicy="strict-origin-when-cross-origin"
+				></iframe>
+			</div>
+		{/if}
+	</dialog>
+{/if}
+
+<style lang="scss">
+	section {
+		position: relative;
+		margin-top: 3rem;
+	}
+
+	h2 {
+		margin-bottom: 1rem;
+		font-size: 1.35rem;
+		font-weight: 700;
+		letter-spacing: -0.02em;
+	}
+
+	ul {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+		gap: 1.5rem;
+		list-style: none;
+	}
+
+	.screen {
+		position: relative;
+		display: block;
+		width: 100%;
+		aspect-ratio: 16 / 9;
+		border: 0;
+		border-radius: 0.75rem;
+		overflow: hidden;
+		background: var(--surface);
+
+		img {
+			display: block;
+			width: 100%;
+			height: 100%;
+			object-fit: cover;
+		}
+
+		span {
+			position: absolute;
+			right: 0.6rem;
+			bottom: 0.6rem;
+			padding: 0.3rem 0.6rem;
+			border-radius: 0.4rem;
+			background: rgb(0 0 0 / 0.8);
+			font-size: 0.85rem;
+			font-weight: 600;
+			transition: background 120ms;
+		}
+
+		&:hover span {
+			background: var(--red);
+		}
+	}
+
+	dialog {
+		// as large as the window allows while keeping the whole 16:9 player visible
+		width: min(1100px, 94vw, (100vh - 8rem) * 16 / 9);
+		margin: auto;
+		border: 0;
+		background: none;
+		color: var(--text);
+
+		&::backdrop {
+			background: rgb(0 0 0 / 0.85);
+		}
+	}
+
+	.bar {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 1rem;
+		padding: 3px 3px 0.75rem;
+
+		p {
+			font-weight: 600;
+		}
+
+		button {
+			padding: 0.5rem 1rem;
+			border: 0;
+			border-radius: 2rem;
+			background: var(--raised);
+			font-weight: 600;
+
+			&:hover {
+				background: #3a3a3a;
+			}
+		}
+	}
+
+	iframe {
+		display: block;
+		width: 100%;
+		aspect-ratio: 16 / 9;
+		border: 0;
+		border-radius: 0.75rem;
+		background: #000;
+	}
+
+	.about {
+		display: flex;
+		gap: 0.75rem;
+		margin-top: 0.75rem;
+		font-size: 0.9rem;
+
+		img {
+			flex: none;
+			width: 36px;
+			height: 36px;
+			border-radius: 50%;
+		}
+
+		h3 {
+			font-size: 1rem;
+			font-weight: 600;
+			line-height: 1.3;
+		}
+
+		p {
+			margin: 0.15rem 0;
+			color: var(--muted);
+		}
+	}
+
+	.invite {
+		margin-top: 1.5rem;
+		font-size: 0.9rem;
+		color: var(--muted);
+
+		a {
+			font-weight: 600;
+			color: var(--text);
+		}
+	}
+
+	.single li {
+		display: grid;
+		grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+		align-items: center;
+		gap: 1.5rem;
+	}
+
+	.single {
+		grid-template-columns: 1fr;
+	}
+
+	@media (max-width: 700px) {
+		ul:not(.single) {
+			grid-template-columns: none;
+			grid-auto-flow: column;
+			grid-auto-columns: 82%;
+			gap: 1rem;
+			margin: 0 -1rem;
+			padding: 0 1rem 0.5rem;
+			overflow-x: auto;
+			scroll-snap-type: x mandatory;
+			scroll-padding: 0 1rem;
+
+			li {
+				scroll-snap-align: start;
+			}
+		}
+
+		.single li {
+			grid-template-columns: minmax(0, 1fr);
+			gap: 0;
+		}
+	}
+</style>
