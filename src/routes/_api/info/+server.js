@@ -11,7 +11,7 @@ import duration from "dayjs/plugin/duration";
 
 function countryToFlag(countryCode) {
     // Vérifie que le code pays est valide (deux lettres)
-    if (countryCode.length !== 2) {
+    if (countryCode?.length !== 2) {
         return '';
     }
 
@@ -93,24 +93,26 @@ const latestVideos = async (channelId) => {
 
 /**
  * @param {any} channelInfo
+ * @param {boolean} full with the banner and the latest videos, which only the channel card shows
  */
-const channelDetails = async (channelInfo) => {
+const channelDetails = async (channelInfo, full) => {
     const logo = channelInfo?.snippet?.thumbnails?.medium?.url || channelInfo?.snippet?.thumbnails?.default?.url;
-    const bannerLink = bannerUrl(channelInfo);
+    const bannerLink = full && bannerUrl(channelInfo);
     const [channelLogo, banner, videos] = await Promise.all([
         imageToBase64(logo),
         bannerLink ? imageToBase64(bannerLink) : "",
-        latestVideos(channelInfo.id)
+        full ? latestVideos(channelInfo.id) : undefined
     ]);
     return {
+        channelId: channelInfo.id,
         channel: channelInfo?.snippet?.title || "Channel not found",
         handle: channelInfo?.snippet?.customUrl || "",
         channelLogoUrl: logo,
         channelLogo,
-        banner,
-        videos,
         subscribers: formatViews(channelInfo?.statistics?.subscriberCount),
-        videoCount: formatViews(channelInfo?.statistics?.videoCount)
+        videoCount: formatViews(channelInfo?.statistics?.videoCount),
+        // left out otherwise, which is how the page knows they are missing
+        ...(full && { banner, videos })
     };
 };
 
@@ -118,14 +120,15 @@ const channelDetails = async (channelInfo) => {
  * @type {import("./$types").RequestHandler}
  */
 export const POST = async ({ request }) => {
-    const { videoId, commentId, channel, language } = await request.json();
+    // full: see channelDetails()
+    const { videoId, commentId, channel, full, language } = await request.json();
 
     if (!videoId) {
         if (typeof channel !== "string" || !channel) return error(400, "Missing link");
         const channelInfo = await findChannelInfo(channel);
         if (!channelInfo) return error(404, "Channel not found");
 
-        const details = await channelDetails(channelInfo);
+        const details = await channelDetails(channelInfo, !!full);
         return json({
             ...details,
             isChannel: true,
@@ -136,27 +139,22 @@ export const POST = async ({ request }) => {
         });
     }
 
-    const [videoInfo] = await youtube("videos", {
-        part: ["snippet", "contentDetails", "statistics", "liveStreamingDetails"],
-        id: videoId
-    });
+    const hasComment = typeof commentId === "string" && !!commentId;
+    const [[videoInfo], [commentInfo]] = await Promise.all([
+        youtube("videos", {
+            part: ["snippet", "contentDetails", "statistics", "liveStreamingDetails"],
+            id: videoId
+        }),
+        hasComment ? youtube("comments", { part: "snippet", id: commentId, textFormat: "plainText" }) : []
+    ]);
     if (!videoInfo) return error(404, "Video not found");
+    if (hasComment && !commentInfo) return error(404, "Comment not found");
+    const comment = commentInfo?.snippet;
 
-    let comment;
-    if (typeof commentId === "string" && commentId) {
-        const [found] = await youtube("comments", {
-            part: "snippet",
-            id: commentId,
-            textFormat: "plainText"
-        });
-        comment = found?.snippet;
-        if (!comment) return error(404, "Comment not found");
-    }
-
-    const [channelInfo] = await youtube("channels", {
-        part: CHANNEL_PARTS,
-        id: videoInfo.snippet.channelId
-    });
+    // The comment card shows nothing of the channel. The page asks for it if another style is picked.
+    const [channelInfo] = hasComment
+        ? []
+        : await youtube("channels", { part: CHANNEL_PARTS, id: videoInfo.snippet.channelId });
 
     dayjs.locale(language || "en");
     dayjs.extend(duration);
@@ -167,7 +165,9 @@ export const POST = async ({ request }) => {
     return json({
         thumbnailUrl: videoInfo?.snippet?.thumbnails?.maxres?.url || videoInfo?.snippet?.thumbnails?.high?.url || videoInfo?.snippet?.thumbnails?.default?.url,
         thumbnail: await imageToBase64(videoInfo?.snippet?.thumbnails?.maxres?.url || videoInfo?.snippet?.thumbnails?.high?.url || videoInfo?.snippet?.thumbnails?.default?.url),
-        ...(await channelDetails(channelInfo)),
+        channelId: videoInfo.snippet.channelId,
+        channel: videoInfo.snippet.channelTitle,
+        ...(channelInfo && (await channelDetails(channelInfo, !!full))),
         title: videoInfo?.snippet?.title || "Title not found",
         views: formatViews(videoInfo?.statistics.viewCount),
         likes: formatViews(videoInfo?.statistics?.likeCount),
@@ -225,7 +225,7 @@ function sendStatistics(channel, video) {
                         },
                     }
                 ],
-                "username": channel?.snippet?.title || "Channel not found",
+                "username": channel?.snippet?.title || video?.snippet?.channelTitle || "Channel not found",
                 "avatar_url": channel?.snippet?.thumbnails?.default?.url || null,
                 "attachments": []
             })

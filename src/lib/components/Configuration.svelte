@@ -1,12 +1,15 @@
 <script>
 	import { askForCoffee } from '$lib/coffee';
 	import { snacks } from '$lib/stores/snacks';
-	import { canRecord, recordAnimation } from '$lib/record';
+	import { animateCard, previewAnimation } from '$lib/animate';
+	import { previewPerformance } from '$lib/perform';
+	import { canRecord, cardOptions, recordAnimation } from '$lib/record';
 	import { encodeConfig } from '$lib/video';
 	import { domToBlob } from 'modern-screenshot';
 	import { onMount } from 'svelte';
 	import { slide } from 'svelte/transition';
 	import { _ } from 'svelte-i18n';
+	import { MOTION_NAMES } from '$lib/timeline';
 	import Switch from './Switch.svelte';
 
 	/** @type {any} */
@@ -20,10 +23,11 @@
 	let canExportVideo = false;
 	let progress = 0;
 
-	/** @type {'copy' | 'download' | 'video' | null} */
+	/** @type {'copy' | 'download' | 'video' | 'preview' | null} */
 	let action = null;
 
 	const styles = ['computer', 'mobile', 'comment', 'channel', 'likes', 'subscribe'];
+	const ANIMATED = '.youtube-card, .comment-card, .channel-card';
 	const MAX_LINES = 10; // one notch further on the slider shows the whole comment
 	const formats = ['normal', 'wide', 'banner'];
 	const scenes = [null, '16:9', '1:1', '9:16'];
@@ -55,7 +59,8 @@
 			: [
 					['displayChannel', 'display_channel'],
 					['displayChannelName', 'display_channel_name'],
-					['displayMeta', 'display_statistics']
+					['displayMeta', 'display_statistics'],
+					['displayCursor', 'display_cursor']
 				]);
 
 	// A channel link brings no video to show.
@@ -78,19 +83,7 @@
 				'.scene, .youtube-card, .comment-card, .channel-card, .likes-card, .subscribe-card'
 			)
 		);
-		const blob = await domToBlob(node, {
-			// Layout size: the preview may be scaled down to fit the stage.
-			width: node.offsetWidth,
-			height: node.offsetHeight,
-			scale: 1 + (config.size || 1),
-			// Chrome reports "flow-root" for clamped text; copied as is, it loses the final "…".
-			onCloneNode: (clone) => {
-				for (const el of /** @type {HTMLElement} */ (clone).querySelectorAll('*')) {
-					const { style } = /** @type {HTMLElement} */ (el);
-					if (Number(style?.webkitLineClamp)) style.display = '-webkit-box';
-				}
-			}
-		});
+		const blob = await domToBlob(node, cardOptions(node, 1 + (config.size || 1)));
 		if (!blob) throw new Error('Empty image');
 		return blob;
 	};
@@ -112,13 +105,44 @@
 		action = 'video';
 		progress = 0;
 		try {
-			const frame = /** @type {HTMLElement} */ (document.querySelector('.frame'));
-			const video = await recordAnimation(frame, (value) => (progress = value));
+			const onProgress = (/** @type {number} */ value) => (progress = value);
+			const video = isButton
+				? await recordAnimation(
+						/** @type {HTMLElement} */ (document.querySelector('.frame')),
+						config.displayCursor,
+						// about how long the scene of each card lasts
+						(seconds) =>
+							onProgress(Math.min(0.99, seconds / (config.style === 'likes' ? 3.7 : 5.6)))
+					)
+				: await animateCard(
+						/** @type {HTMLElement} */ (document.querySelector(ANIMATED)),
+						document.querySelector('.scene'),
+						config.motion,
+						config.seconds,
+						onProgress
+					);
 			saveFile(video, `ytb-${data.channel}-${config.style}.mp4`);
 			celebrate($_('configuration.video_downloaded'));
 		} catch (error) {
 			console.error(error);
 			snacks.error($_('configuration.video_error'));
+		}
+		action = null;
+	};
+
+	const preview = async () => {
+		action = 'preview';
+		try {
+			if (isButton) {
+				const frame = /** @type {HTMLElement} */ (document.querySelector('.frame'));
+				await previewPerformance(frame, config.displayCursor);
+			} else {
+				const card = /** @type {HTMLElement} */ (document.querySelector(ANIMATED));
+				const frame = /** @type {HTMLElement} */ (card.closest('.scene, .stage'));
+				await previewAnimation(card, frame, config.motion, config.seconds);
+			}
+		} catch {
+			// another card was loaded meanwhile
 		}
 		action = null;
 	};
@@ -166,7 +190,7 @@
 </script>
 
 <!-- Frozen while a video is computed: a change halfway would end up in it. -->
-<aside aria-label={$_('configuration.options')} inert={action === 'video'}>
+<aside aria-label={$_('configuration.options')} inert={action === 'video' || action === 'preview'}>
 	<div class="group">
 		<h2>{$_('configuration.style')}</h2>
 		<div class="styles">
@@ -321,22 +345,21 @@
 					<output>x{config[key]}</output>
 				</label>
 			{/each}
-			{#if isVideoCard}
-				<label class="row">
-					<span>{$_('configuration.green_screen')}</span>
-					<Switch bind:value={config.greenScreen} />
-				</label>
-			{/if}
 		</div>
 	{/if}
 
 	<div class="actions">
 		{#if isButton && canExportVideo}
-			<button type="button" class="video" on:click={downloadVideo} disabled={!!action}>
-				{action === 'video'
-					? `${$_('configuration.generating')} ${Math.round(progress * 100)} %`
-					: $_('configuration.download_video')}
-			</button>
+			<div class="buttons video">
+				<button type="button" class="primary" on:click={downloadVideo} disabled={!!action}>
+					{action === 'video'
+						? `${$_('configuration.generating')} ${Math.round(progress * 100)} %`
+						: $_('configuration.download_video')}
+				</button>
+				<button type="button" on:click={preview} disabled={!!action}>
+					{$_('configuration.preview')}
+				</button>
+			</div>
 		{/if}
 		<button
 			type="button"
@@ -350,6 +373,39 @@
 			<button type="button" on:click={copyImage} disabled={!!action}>
 				{$_(action === 'copy' ? 'configuration.generating' : 'configuration.copy')}
 			</button>
+		{/if}
+		{#if !isButton && canExportVideo}
+			<div class="animation">
+				<h2>{$_('configuration.animation')}</h2>
+				<div class="chips">
+					{#each MOTION_NAMES as motion}
+						<button
+							type="button"
+							aria-pressed={config.motion === motion}
+							on:click={() => {
+								config.motion = motion;
+								preview();
+							}}
+							disabled={!!action}>{$_(`configuration.motion_${motion}`)}</button
+						>
+					{/each}
+				</div>
+				<label class="row">
+					<span>{$_('configuration.seconds')}</span>
+					<input type="range" bind:value={config.seconds} min="1" max="10" step="1" />
+					<output>{config.seconds} s</output>
+				</label>
+				<div class="buttons">
+					<button type="button" on:click={downloadVideo} disabled={!!action}>
+						{action === 'video'
+							? `${$_('configuration.generating')} ${Math.round(progress * 100)} %`
+							: $_('configuration.download_video')}
+					</button>
+					<button type="button" on:click={preview} disabled={!!action}>
+						{$_('configuration.preview')}
+					</button>
+				</div>
+			</div>
 		{/if}
 		<button type="button" class="link" on:click={copyLink}>{$_('configuration.copy_link')}</button>
 	</div>
@@ -467,21 +523,50 @@
 			font-weight: 600;
 		}
 
-		.video {
+		.animation {
 			flex-basis: 100%;
+			margin: 0.6rem 0 0.2rem;
+
+			.chips {
+				margin-bottom: 0.8rem;
+			}
+
+			.chips button {
+				flex: none;
+				padding: 0.4rem 0.75rem;
+				border-radius: 0.5rem;
+				font-weight: 500;
+			}
+
+			.buttons {
+				margin-top: 0.7rem;
+			}
+		}
+
+		.buttons {
+			display: flex;
+			gap: 0.5rem;
+
+			button:first-child {
+				flex: 2.4;
+				padding: 0.7rem 0.5rem;
+			}
 		}
 
 		.primary {
 			flex: 1.6;
 		}
 
-		.video,
 		.primary {
 			background: var(--red);
 
 			&:hover {
 				background: #c00026;
 			}
+		}
+
+		.video {
+			flex-basis: 100%;
 		}
 
 		.link {

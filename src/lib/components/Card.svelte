@@ -6,6 +6,7 @@
 	import Likes from '../themes/Likes.svelte';
 	import Subscribe from '../themes/Subscribe.svelte';
 	import { _ } from 'svelte-i18n';
+	import Fit from './Fit.svelte';
 	import { fade } from 'svelte/transition';
 
 	/** @type {any} */
@@ -51,10 +52,16 @@
 									<Channel {data} {config} {loading} {scene} />
 								{:else if config.style === 'comment'}
 									<Comment {data} {config} {loading} {scene} />
-								{:else if config.style === 'mobile'}
-									<Mobile {data} bind:config {loading} />
 								{:else}
-									<Computer {data} bind:config {loading} />
+									<Fit {scene}>
+										{#if config.style === 'mobile'}
+											<Mobile {data} bind:config {loading} narrow={scene[0] <= 360} />
+										{:else}
+											<div style="width: {Math.min(400, scene[0] - 32)}px">
+												<Computer {data} bind:config {loading} />
+											</div>
+										{/if}
+									</Fit>
 								{/if}
 							</div>
 						</div>
@@ -76,7 +83,9 @@
 			{:else if config.style === 'comment'}
 				<Comment {data} {config} {loading} room={stageWidth - 32} />
 			{:else if config.style === 'mobile'}
-				<Mobile {data} bind:config {loading} />
+				<Fit room={stageWidth - 32}>
+					<Mobile {data} bind:config {loading} />
+				</Fit>
 			{:else}
 				<Computer {data} bind:config {loading} />
 			{/if}
@@ -92,7 +101,7 @@
 	{:else if config.style === 'channel'}
 		{$_('cards.channel_hint')}
 	{:else}
-		{$_('configuration.title_hint')}
+		{$_(config.greenScreen ? 'cards.swap_hint' : 'configuration.title_hint')}
 	{/if}
 </p>
 
@@ -141,6 +150,7 @@
 	}
 
 	.frame {
+		position: relative;
 		display: grid;
 		place-items: center;
 		width: 640px;

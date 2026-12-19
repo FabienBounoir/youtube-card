@@ -2,6 +2,7 @@
 	import { cubicOut } from 'svelte/easing';
 	import { blur, fade, slide } from 'svelte/transition';
 	import { _ } from 'svelte-i18n';
+	import SwapThumbnail from '$lib/components/SwapThumbnail.svelte';
 
 	/**
 	 * @type {{ initial: boolean, thumbnail: string, channelLogo: string, title: string, channel: string, views: string, time: string, duration: string , isLive: boolean, isUpcoming: boolean, startDate: string, viewers: string }}
@@ -55,11 +56,11 @@
 >
 	<div
 		class="thumbnail"
-		style="background-image: url({data?.thumbnail}); {config.advanced && config.greenScreen
-			? 'background-color: #00FF00; background-image: none;'
+		style="background-image: url({data?.thumbnail}); {config.greenScreen
+			? 'background-color: var(--key, #00ff00); background-image: none;'
 			: ''}"
 	>
-		{#if data?.thumbnailUrl && !(config.advanced && config.greenScreen)}
+		{#if data?.thumbnailUrl && !config.greenScreen}
 			<img src={data?.thumbnailUrl} alt="youtube thumbnail" />
 		{/if}
 
@@ -76,13 +77,16 @@
 		{#if config.duration > 0}
 			<div class="navigation" style="--progress: {config.duration}%"></div>
 		{/if}
+
+		<SwapThumbnail bind:config />
 	</div>
 	<div class="info">
 		{#if config.displayChannel}
-			<img src={data?.channelLogo} alt="youtube channel logo" />
+			<img data-part src={data?.channelLogo} alt="youtube channel logo" />
 		{/if}
 		<div>
 			<h3
+				data-part
 				class="editable-title"
 				contenteditable="true"
 				on:input={handleTitleInput}
@@ -92,7 +96,7 @@
 				{displayTitle}
 			</h3>
 			{#if config.displayMeta}
-				<div class="meta">
+				<div data-part class="meta">
 					{#if config.displayChannel}
 						<span>{data?.channel}</span>
 					{/if}
@@ -162,7 +166,10 @@
 			background-size: cover;
 
 			& > img {
+				display: block;
 				width: 100%;
+				height: 100%;
+				object-fit: cover; // some videos only have a 4:3 thumbnail, with black bars
 			}
 
 			.duration {

@@ -70,6 +70,7 @@
 				<button
 					class="subscribe-button"
 					class:subscribed={isSubscribed}
+					aria-pressed={isSubscribed}
 					on:click={toggleSubscribe}
 					type="button"
 					style="font-size: calc(0.75rem * var(--text-size, 1));"

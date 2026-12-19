@@ -60,31 +60,34 @@
 	>
 		{#if hasAuthor}
 			{#if comment.avatar}
-				<img src={comment.avatar} alt="" />
+				<img data-part src={comment.avatar} alt="" />
 			{:else}
-				<span class="initial">{comment.author.replace('@', '').charAt(0).toUpperCase()}</span>
+				<span data-part class="initial"
+					>{comment.author.replace('@', '').charAt(0).toUpperCase()}</span
+				>
 			{/if}
 		{/if}
 
 		<div class="body">
 			{#if hasAuthor}
-				<div class="author">
+				<div data-part class="author">
 					<strong>{comment.author}</strong>
 					{#if config.displayMeta && comment.time}<span>{comment.time}</span>{/if}
 				</div>
 			{/if}
 
 			<p
+				data-part
 				bind:this={paragraph}
 				class:clamped={config.maxLines}
 				style="-webkit-line-clamp: {config.maxLines || 'none'}"
 			>
 				{comment.text}
 			</p>
-			{#if truncated}<div class="more">{$_('cards.read_more')}</div>{/if}
+			{#if truncated}<div data-part class="more">{$_('cards.read_more')}</div>{/if}
 
 			{#if config.displayMeta}
-				<div class="likes">
+				<div data-part class="likes">
 					<svg viewBox="0 0 24 24" aria-hidden="true"><path d={thumb} /></svg>
 					{#if comment.likes !== '0'}<span>{comment.likes}</span>{/if}
 					<svg class="down" viewBox="0 0 24 24" aria-hidden="true"><path d={thumb} /></svg>

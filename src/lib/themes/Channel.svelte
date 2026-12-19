@@ -47,7 +47,8 @@
 
 		<div class="who" class:overlap={banner}>
 			<img class="logo" src={data?.channelLogo} alt="" />
-			<div class="text">
+			<!-- The logo is no part of its own: it overlaps the banner, and parts need a plain background. -->
+			<div data-part class="text">
 				<strong>{data?.channel}</strong>
 				<span>
 					{#if config.displayMeta && stats.length}{stats.join(' • ')}{:else}{data?.handle ??
@@ -59,7 +60,7 @@
 		{#if videos.length}
 			<div class="videos">
 				{#each videos as video}
-					<div class="video">
+					<div data-part class="video">
 						<img src={video.thumbnail} alt="" />
 						<p>{video.title}</p>
 					</div>

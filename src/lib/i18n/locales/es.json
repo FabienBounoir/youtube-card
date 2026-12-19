@@ -1,6 +1,6 @@
 {
     "title": "Generador de Tarjetas de Youtube",
-    "description": "<em>Generador de Tarjetas de Youtube</em> es una herramienta sencilla para generar una tarjeta de Youtube a partir de una URL de video de Youtube, idea propuesta por <a style=\"color: var(--accent-color); text-decoration: none; font-weight: bold;\" href=\"https://www.youtube.com/@BastiUi\">BastiUi</a> y desafiada por <a style=\"color: var(--accent-color); text-decoration: none; font-weight: bold;\" href=\"https://www.youtube.com/@BenjaminCode\">Benjamin Code</a>.",
+    "description": "<em>Generador de Tarjetas de YouTube</em> es una herramienta gratuita para convertir vídeos, comentarios y canales de YouTube en tarjetas para tus montajes. Idea propuesta por <a style=\"color: var(--accent-color); text-decoration: none; font-weight: bold;\" href=\"https://www.youtube.com/@BastiUi\">BastiUi</a> y desafiada por <a style=\"color: var(--accent-color); text-decoration: none; font-weight: bold;\" href=\"https://www.youtube.com/@BenjaminCode\">Benjamin Code</a>.",
     "buy_me_a_coffee": "<a href=\"https://www.buymeacoffee.com/bouns\" target=\"_blank\">Cómprame un café</a>",
     "configuration": {
         "options": "Opciones de Tarjeta",
@@ -17,7 +17,6 @@
         "theme": "Tema",
         "size": "Tamaño",
         "advanced": "Opciones Avanzadas",
-        "green_screen": "Pantalla Verde",
         "rounding": "Redondeo",
         "text_size": "Tamaño del Texto",
         "spacing": "Espaciado",
@@ -43,10 +42,10 @@
         "export_error": "No se pudo crear la imagen. Inténtalo de nuevo o elige un tamaño menor.",
         "copy_error": "El navegador bloqueó la copia. Revisa el permiso del portapapeles.",
         "recent": "Vídeos recientes",
-        "title_hint": "Haz clic en el título de la tarjeta para cambiarlo.",
+        "title_hint": "Haz clic en el título para cambiarlo, o en la miniatura para reemplazarla por un fondo verde.",
         "style_comment": "Comentario",
         "display_author": "Autor",
-        "download_video": "Descargar la animación (MP4)",
+        "download_video": "Descargar el MP4",
         "video_downloaded": "Animación descargada",
         "video_error": "No se pudo crear el vídeo. Inténtalo con un navegador actualizado.",
         "format": "Formato",
@@ -57,7 +56,15 @@
         "lines_all": "Todo",
         "style_channel": "Canal",
         "display_banner": "Banner",
-        "display_videos": "Últimos vídeos"
+        "display_videos": "Últimos vídeos",
+        "animation": "Animación",
+        "seconds": "Tiempo en pantalla",
+        "preview": "Ver",
+        "display_cursor": "Cursor en la animación",
+        "motion_bounce": "Rebote",
+        "motion_slide": "Desliza",
+        "motion_pop": "Pop",
+        "motion_drop": "Caída"
     },
     "cards": {
         "live": "EN VIVO",
@@ -80,7 +87,10 @@
         "channel_hint": "Pega el enlace de un canal o el de uno de sus vídeos.",
         "comment_example": "Esto es un ejemplo.",
         "example_author": "@espectador",
-        "example_comment": "¿Vosotros también pasáis tres horas eligiendo una tipografía para acabar usando Roboto?"
+        "example_comment": "¿Vosotros también pasáis tres horas eligiendo una tipografía para acabar usando Roboto?",
+        "swap_green": "Reemplazar por un fondo verde",
+        "swap_back": "Volver a poner la miniatura",
+        "swap_hint": "La miniatura es verde en la imagen y azul en el MP4, para distinguirla del fondo."
     },
     "examples": {
         "title": "Visto en sus vídeos",

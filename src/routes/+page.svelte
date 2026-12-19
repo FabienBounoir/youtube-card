@@ -32,9 +32,12 @@
 		displayBanner: true,
 		displayVideos: true,
 		displayMeta: true,
+		displayCursor: true,
 		displayDuration: true,
 		duration: 0,
 		size: 2,
+		motion: 'bounce',
+		seconds: 4, // an animated card stays on screen
 		advanced: false,
 		rounding: 1,
 		textSize: 1,
@@ -54,6 +57,9 @@
 	let loading = false;
 	let mounted = false;
 	let lastRequest = 0;
+	/** The card being loaded, and the last one whose missing details were asked for. */
+	let pending = '';
+	let completed = '';
 
 	$: if (mounted) save('config', config);
 	$: if (mounted && config.url) save('data', data);
@@ -91,6 +97,17 @@
 		}
 	};
 
+	/** @param {object} body */
+	const fetchInfo = async (body) => {
+		const response = await fetch(`/_api/info`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ ...body, language: navigator.language })
+		});
+		if (!response.ok) throw new Error(`HTTP ${response.status}`);
+		return response.json();
+	};
+
 	/**
 	 * @param {string} link
 	 * @param {boolean} notify
@@ -103,33 +120,34 @@
 			if (notify) snacks.error($_('configuration.invalid_url'));
 			return;
 		}
+		// Pasting a link then pressing Enter asks for the same card twice.
+		if (loading && pending === cardKey(link)) return;
 
 		const commentId = findCommentId(link);
+		let style = config.style;
+		if (keepStyle) {
+			// the style came with the link or the last visit
+		} else if (commentId) style = 'comment';
+		else if (channel) {
+			if (style !== 'subscribe') style = 'channel';
+		} else if (style === 'comment' || (style === 'channel' && data?.isChannel)) {
+			// back from a link that had picked the style by itself
+			style = 'computer';
+		}
+
 		const request = ++lastRequest;
+		pending = cardKey(link);
 		loading = true;
 		try {
-			const response = await fetch(`/_api/info`, {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ videoId, commentId, channel, language: navigator.language })
-			});
-			if (!response.ok) throw new Error(`HTTP ${response.status}`);
-			const video = await response.json();
+			const video = await fetchInfo({ videoId, commentId, channel, full: style === 'channel' });
 			if (request !== lastRequest) return;
 
 			// A title typed for another video must not stay on this one.
 			if (findVideoId(config.url) !== videoId) config.customTitle = undefined;
-			if (keepStyle) {
-				// the style came with the link or the last visit
-			} else if (commentId) config.style = 'comment';
-			else if (channel) {
-				if (config.style !== 'subscribe') config.style = 'channel';
-			} else if (config.style === 'comment' || (config.style === 'channel' && data?.isChannel)) {
-				// back from a link that had picked the style by itself
-				config.style = 'computer';
-			}
+			config.style = style;
 			config.url = link;
 			data = video;
+			completed = '';
 			recent = [
 				{ url: link, title: video.comment?.text || video.title, thumbnailUrl: video.thumbnailUrl },
 				...recent.filter((item) => cardKey(item.url) !== cardKey(link))
@@ -140,6 +158,39 @@
 			if (request === lastRequest) loading = false;
 		}
 	};
+
+	/**
+	 * Each style only loads what it shows: fetch the rest when the visitor picks one that needs more.
+	 * @param {string} style
+	 * @param {any} card
+	 * @param {boolean} busy
+	 */
+	const completeCard = async (style, card, busy) => {
+		if (busy || !card || !config.url) return;
+		const full = style === 'channel';
+		if (style === 'comment' || (full ? card.videos : card.channelLogo)) return;
+
+		// Once per card and need, or a failure would be retried forever.
+		const need = `${cardKey(config.url)} ${full}`;
+		if (completed === need) return;
+		completed = need;
+
+		// Saved by an older version of the site.
+		if (!card.channelId) return loadVideo(config.url, false, true);
+
+		const request = ++lastRequest;
+		loading = true;
+		try {
+			const details = await fetchInfo({ channel: card.channelId, full });
+			if (request === lastRequest) data = { ...details, ...card, isChannel: card.isChannel };
+		} catch {
+			if (request === lastRequest) snacks.error($_('configuration.error_when_fetching'));
+		} finally {
+			if (request === lastRequest) loading = false;
+		}
+	};
+
+	$: if (mounted) completeCard(config.style, data, loading);
 
 	// The clipboard is only readable while the page has focus, so check when the user comes back.
 	const pasteFromClipboard = async () => {
@@ -157,7 +208,9 @@
 
 	// A channel name typed by hand is valid at every letter: only load it once pasted or submitted.
 	const onInput = (/** @type {any} */ event) => {
-		if (findVideoId(url) || event.inputType === 'insertFromPaste') loadVideo(url, false);
+		const pasted = event.inputType === 'insertFromPaste';
+		// Typing after the video's id, such as &t=30, is still the same card.
+		if (pasted || (findVideoId(url) && cardKey(url) !== cardKey(config.url))) loadVideo(url, false);
 	};
 
 	const toggleAutoPaste = () => {
@@ -165,11 +218,20 @@
 		pasteFromClipboard();
 	};
 
+	/**
+	 * It used to be an advanced option, saved but without effect when those were off.
+	 * @param {any} old
+	 */
+	const forgetGreenScreen = (old) => {
+		if (!old.advanced) delete old.greenScreen;
+	};
+
 	onMount(() => {
 		const saved = load('config') || {};
 		if (saved.version !== config.version) {
 			// Saved when these were off by default: turn them on once, later choices are kept.
 			delete saved.version;
+			forgetGreenScreen(saved);
 			delete saved.displayChannel;
 			delete saved.displayChannelName;
 			delete saved.displayMeta;
@@ -180,12 +242,11 @@
 
 		const shared = decodeConfig(new URLSearchParams(location.search).get('config'));
 		if (shared) {
+			if (!shared.version) forgetGreenScreen(shared);
 			const isOtherVideo = shared.url && shared.url !== config.url;
 			config = { ...config, customTitle: undefined, ...shared, version: config.version };
 			if (isOtherVideo) loadVideo(shared.url, true, true);
 		}
-		// Saved before cards showed the channel's details: fetch what is missing.
-		if (config.url && !shared?.url && !data.videos) loadVideo(config.url, false, true);
 		mounted = true;
 
 		// Ready to paste. Not on touch screens, where the keyboard would cover the page.

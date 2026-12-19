@@ -1,6 +1,6 @@
 {
     "title": "Youtube Card Generator",
-    "description": "<em>Youtube Card Generator</em> is a simple tool to generate a youtube card from a youtube video URL, Idea proposed by <a style=\"color: var(--accent-color); text-decoration: none; font-weight: bold;\" href=\"https://www.youtube.com/@BastiUi\">BastiUi</a> and challenged by <a style=\"color: var(--accent-color); text-decoration: none; font-weight: bold;\" href=\"https://www.youtube.com/@BenjaminCode\">Benjamin Code</a>.",
+    "description": "<em>YouTube Card Generator</em> is a free tool to turn YouTube videos, comments and channels into cards for your edits. Idea proposed by <a style=\"color: var(--accent-color); text-decoration: none; font-weight: bold;\" href=\"https://www.youtube.com/@BastiUi\">BastiUi</a> and challenged by <a style=\"color: var(--accent-color); text-decoration: none; font-weight: bold;\" href=\"https://www.youtube.com/@BenjaminCode\">Benjamin Code</a>.",
     "buy_me_a_coffee": "<a href=\"https://www.buymeacoffee.com/bouns\" target=\"_blank\">Buy me a coffee</a>",
     "configuration": {
         "options": "Card Options",
@@ -17,7 +17,6 @@
         "theme": "Theme",
         "size": "Size",
         "advanced": "Advanced Options",
-        "green_screen": "Green Screen",
         "rounding": "Rounding",
         "text_size": "Text Size",
         "spacing": "Spacing",
@@ -43,10 +42,10 @@
         "export_error": "The image could not be created. Try again or pick a smaller size.",
         "copy_error": "Your browser blocked the copy. Check its clipboard permission.",
         "recent": "Recent videos",
-        "title_hint": "Click the title on the card to change it.",
+        "title_hint": "Click the title to change it, or the thumbnail to replace it with a green screen.",
         "style_comment": "Comment",
         "display_author": "Author",
-        "download_video": "Download the animation (MP4)",
+        "download_video": "Download the MP4",
         "video_downloaded": "Animation downloaded",
         "video_error": "The video could not be created. Try again with an up-to-date browser.",
         "format": "Format",
@@ -57,7 +56,15 @@
         "lines_all": "All",
         "style_channel": "Channel",
         "display_banner": "Banner",
-        "display_videos": "Latest videos"
+        "display_videos": "Latest videos",
+        "animation": "Animation",
+        "seconds": "Time on screen",
+        "preview": "Play",
+        "display_cursor": "Cursor in the animation",
+        "motion_bounce": "Bounce",
+        "motion_slide": "Slide",
+        "motion_pop": "Pop",
+        "motion_drop": "Drop"
     },
     "cards": {
         "live": "LIVE",
@@ -80,7 +87,10 @@
         "channel_hint": "Paste a channel’s link, or the link of any of its videos.",
         "comment_example": "This is an example.",
         "example_author": "@viewer",
-        "example_comment": "Who else spends three hours picking a font, only to end up with Roboto?"
+        "example_comment": "Who else spends three hours picking a font, only to end up with Roboto?",
+        "swap_green": "Replace with a green screen",
+        "swap_back": "Put the thumbnail back",
+        "swap_hint": "The thumbnail is green in the image, and blue in the MP4 so it stands apart from the background."
     },
     "examples": {
         "title": "Seen in their videos",
