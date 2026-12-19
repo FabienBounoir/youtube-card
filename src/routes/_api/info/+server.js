@@ -1,5 +1,4 @@
 import { error, json } from "@sveltejs/kit";
-import { youtube } from "@googleapis/youtube";
 import { formatDuration } from "$lib/video";
 
 import dayjs from "dayjs";
@@ -25,22 +24,38 @@ function countryToFlag(countryCode) {
 }
 
 
+/**
+ * Reads a YouTube Data API list: "videos", "channels", "comments", "playlistItems"
+ * @param {string} resource
+ * @param {Record<string, string | number | string[]>} params
+ * @returns {Promise<any[]>}
+ */
+const youtube = async (resource, params) => {
+    const url = new URL(`https://www.googleapis.com/youtube/v3/${resource}`);
+    for (const [name, value] of Object.entries(params)) url.searchParams.set(name, String(value));
+    url.searchParams.set("key", import.meta.env.VITE_GOOGLE_API_KEY);
+
+    const response = await fetch(url);
+    // Never put the URL in the message: it holds the key.
+    if (!response.ok) throw new Error(`YouTube ${resource}: HTTP ${response.status}`);
+    return (await response.json()).items || [];
+};
+
 const CHANNEL_PARTS = ["snippet", "statistics", "brandingSettings"];
 
 /**
- * @param {any} client
  * @param {string} channel "@handle", channel id or old user name
  */
-const findChannelInfo = async (client, channel) => {
+const findChannelInfo = async (channel) => {
     const filters = channel.startsWith("@")
         ? [{ forHandle: channel }]
         : /^UC[\w-]{22}$/.test(channel)
-            ? [{ id: [channel] }]
+            ? [{ id: channel }]
             : [{ forUsername: channel }, { forHandle: `@${channel}` }];
 
     for (const filter of filters) {
-        const response = await client.channels.list({ part: CHANNEL_PARTS, ...filter });
-        if (response?.data?.items?.[0]) return response.data.items[0];
+        const [found] = await youtube("channels", { part: CHANNEL_PARTS, ...filter });
+        if (found) return found;
     }
     return null;
 };
@@ -52,20 +67,18 @@ const bannerUrl = (channelInfo) => {
 };
 
 /**
- * @param {any} client
  * @param {string} channelId
  */
-const latestVideos = async (client, channelId) => {
+const latestVideos = async (channelId) => {
     // "UULF" is the uploads playlist without Shorts and lives. It is not documented, so fall back on
     // "UU", the official one with everything.
     for (const prefix of ["UULF", "UU"]) {
         try {
-            const response = await client.playlistItems.list({
-                part: ["snippet"],
+            const items = await youtube("playlistItems", {
+                part: "snippet",
                 playlistId: prefix + channelId.slice(2),
                 maxResults: 3
             });
-            const items = response?.data?.items || [];
             if (!items.length) continue;
             return await Promise.all(items.map(async ({ snippet }) => ({
                 title: snippet.title,
@@ -79,16 +92,15 @@ const latestVideos = async (client, channelId) => {
 };
 
 /**
- * @param {any} client
  * @param {any} channelInfo
  */
-const channelDetails = async (client, channelInfo) => {
+const channelDetails = async (channelInfo) => {
     const logo = channelInfo?.snippet?.thumbnails?.medium?.url || channelInfo?.snippet?.thumbnails?.default?.url;
     const bannerLink = bannerUrl(channelInfo);
     const [channelLogo, banner, videos] = await Promise.all([
         imageToBase64(logo),
         bannerLink ? imageToBase64(bannerLink) : "",
-        latestVideos(client, channelInfo.id)
+        latestVideos(channelInfo.id)
     ]);
     return {
         channel: channelInfo?.snippet?.title || "Channel not found",
@@ -108,17 +120,12 @@ const channelDetails = async (client, channelInfo) => {
 export const POST = async ({ request }) => {
     const { videoId, commentId, channel, language } = await request.json();
 
-    const youtubeClient = youtube({
-        auth: import.meta.env.VITE_GOOGLE_API_KEY,
-        version: "v3",
-    });
-
     if (!videoId) {
         if (typeof channel !== "string" || !channel) return error(400, "Missing link");
-        const channelInfo = await findChannelInfo(youtubeClient, channel);
+        const channelInfo = await findChannelInfo(channel);
         if (!channelInfo) return error(404, "Channel not found");
 
-        const details = await channelDetails(youtubeClient, channelInfo);
+        const details = await channelDetails(channelInfo);
         return json({
             ...details,
             isChannel: true,
@@ -129,42 +136,27 @@ export const POST = async ({ request }) => {
         });
     }
 
-    /**
-     * @type {import("googleapis").youtube_v3.Schema$VideoListResponse}
-     */
-    const videoResponse = await youtubeClient.videos.list({
+    const [videoInfo] = await youtube("videos", {
         part: ["snippet", "contentDetails", "statistics", "liveStreamingDetails"],
         id: videoId
     });
-
-
-    if (videoResponse?.data?.items == null || videoResponse?.data?.items?.length === 0) {
-        return error(404, "Video not found");
-    }
+    if (!videoInfo) return error(404, "Video not found");
 
     let comment;
     if (typeof commentId === "string" && commentId) {
-        const commentResponse = await youtubeClient.comments.list({
-            part: ["snippet"],
-            id: [commentId],
+        const [found] = await youtube("comments", {
+            part: "snippet",
+            id: commentId,
             textFormat: "plainText"
         });
-        comment = commentResponse?.data?.items?.[0]?.snippet;
+        comment = found?.snippet;
         if (!comment) return error(404, "Comment not found");
     }
 
-    const channelId = videoResponse.data.items[0].snippet.channelId;
-
-    /**
-     * @type {import("@googleapis").youtube_v3.Schema$ChannelListResponse}
-     */
-    const channelResponse = await youtubeClient.channels.list({
+    const [channelInfo] = await youtube("channels", {
         part: CHANNEL_PARTS,
-        id: channelId
+        id: videoInfo.snippet.channelId
     });
-
-    const videoInfo = videoResponse.data.items[0];
-    const channelInfo = channelResponse.data.items[0];
 
     dayjs.locale(language || "en");
     dayjs.extend(duration);
@@ -175,7 +167,7 @@ export const POST = async ({ request }) => {
     return json({
         thumbnailUrl: videoInfo?.snippet?.thumbnails?.maxres?.url || videoInfo?.snippet?.thumbnails?.high?.url || videoInfo?.snippet?.thumbnails?.default?.url,
         thumbnail: await imageToBase64(videoInfo?.snippet?.thumbnails?.maxres?.url || videoInfo?.snippet?.thumbnails?.high?.url || videoInfo?.snippet?.thumbnails?.default?.url),
-        ...(await channelDetails(youtubeClient, channelInfo)),
+        ...(await channelDetails(channelInfo)),
         title: videoInfo?.snippet?.title || "Title not found",
         views: formatViews(videoInfo?.statistics.viewCount),
         likes: formatViews(videoInfo?.statistics?.likeCount),

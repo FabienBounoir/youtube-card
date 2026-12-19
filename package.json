@@ -29,7 +29,6 @@
 	},
 	"type": "module",
 	"dependencies": {
-		"@googleapis/youtube": "^14.0.0",
 		"@vercel/analytics": "^1.2.2",
 		"dayjs": "^1.11.10",
 		"html-to-image": "^1.11.11",
@@ -38,6 +37,6 @@
 		"svelte-i18n": "^4.0.1"
 	},
 	"engines": {
-		"node": "22.x"
+		"node": "26.x"
 	}
 }
