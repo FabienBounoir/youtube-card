@@ -12,7 +12,7 @@
 		"format": "prettier --write ."
 	},
 	"devDependencies": {
-		"@sveltejs/adapter-auto": "^3.0.0",
+		"@sveltejs/adapter-vercel": "^5.10.3",
 		"@sveltejs/kit": "^2.0.0",
 		"@sveltejs/vite-plugin-svelte": "^3.0.0",
 		"@types/eslint": "^8.56.0",
@@ -36,5 +36,8 @@
 		"mediabunny": "^1.66.8",
 		"modern-screenshot": "^4.5.4",
 		"svelte-i18n": "^4.0.1"
+	},
+	"engines": {
+		"node": "22.x"
 	}
 }
