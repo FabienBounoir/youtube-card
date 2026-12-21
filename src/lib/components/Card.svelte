@@ -1,118 +1,201 @@
 <script>
 	import Mobile from '$lib/themes/Mobile.svelte';
 	import Computer from '../themes/Computer.svelte';
+	import Channel from '../themes/Channel.svelte';
+	import Comment from '../themes/Comment.svelte';
 	import Likes from '../themes/Likes.svelte';
 	import Subscribe from '../themes/Subscribe.svelte';
 	import { _ } from 'svelte-i18n';
+	import Fit from './Fit.svelte';
+	import { fade } from 'svelte/transition';
 
-	import { cubicOut } from 'svelte/easing';
-	import { blur, fade, slide } from 'svelte/transition';
-
-	/**
-	 * @type {{ initial: boolean, thumbnail: string, channelLogo: string, title: string, channel: string, views: string, time: string, duration: string , isLive: boolean, isUpcoming: boolean, startDate: string, viewers: string, likes?: string, subscribers?: string }}
-	 */
+	/** @type {any} */
 	export let data;
 
-	/**
-	 * @type {{ style: string, initial: boolean, displayChannel: boolean, duration: number, displayMeta: boolean, theme: string, displayDuration: boolean, rounding: number, textSize: number, advanced: boolean, spacing: number, greenScreen: boolean }}
-	 */
+	/** @type {any} */
 	export let config;
 
-	/**
-	 * @type {boolean}
-	 */
+	/** @type {boolean} */
 	export let loading;
+
+	// The short side is always 360, so the default size (x2 = 3 px per unit) exports at 1080p.
+	/** @type {Record<string, [number, number]>} */
+	const scenes = { '16:9': [640, 360], '1:1': [360, 360], '9:16': [360, 640] };
+
+	let stageWidth = 640;
+
+	$: isButton = ['likes', 'subscribe'].includes(config.style);
+	$: scene = isButton ? undefined : scenes[config.scene];
+	$: fit = scene ? Math.min(1, (stageWidth - 32) / scene[0], 520 / scene[1]) : 1;
 </script>
 
-<div class="design" class:green-screen={["likes","subscribe"].includes(config.style)} >
-	{#key data?.thumbnailUrl}
-		<div
-			transition:blur={{ duration: 400, easing: cubicOut }}
-			class="background"
-			style="background-image: url({data?.thumbnailUrl});"
-		></div>
-	{/key}
-	{#if data}
-		{#if config.style === 'mobile'}
-			<Mobile {data} {config} {loading} />
-		{:else if config.style === 'likes'}
-			<Likes {data} {config} {loading} />
-		{:else if config.style === 'subscribe'}
-			<Subscribe {data} {config} {loading} />
-		{:else}
-			<Computer {data} {config} {loading} />
+<div class="ambient">
+	{#key data?.thumbnail}
+		{#if data?.thumbnail}
+			<div
+				class="glow"
+				transition:fade={{ duration: 500 }}
+				style="background-image: url({data.thumbnail})"
+			></div>
 		{/if}
-	{/if}
-	{#if ["likes","subscribe"].includes(config.style)}
-		<div class="green-screen-info">
-			💡 {$_('cards.green_screen_info')}
-		</div>
-	{/if}
+	{/key}
+
+	<div class="stage" class:green-screen={isButton} bind:clientWidth={stageWidth}>
+		{#if data}
+			{#if scene}
+				<div class="fit" style="width: {scene[0] * fit}px; height: {scene[1] * fit}px">
+					<div style="transform: scale({fit}); transform-origin: 0 0">
+						<div class="scene" style="width: {scene[0]}px; height: {scene[1]}px">
+							<div class="backdrop" style="background-image: url({data.thumbnail})"></div>
+							<div class="holder">
+								{#if config.style === 'channel'}
+									<Channel {data} {config} {loading} {scene} />
+								{:else if config.style === 'comment'}
+									<Comment {data} {config} {loading} {scene} />
+								{:else}
+									<Fit {scene}>
+										{#if config.style === 'mobile'}
+											<Mobile {data} bind:config {loading} narrow={scene[0] <= 360} />
+										{:else}
+											<div style="width: {Math.min(400, scene[0] - 32)}px">
+												<Computer {data} bind:config {loading} />
+											</div>
+										{/if}
+									</Fit>
+								{/if}
+							</div>
+						</div>
+					</div>
+				</div>
+			{:else if isButton}
+				<!-- What the video export records. It keeps its size on small screens, where it is cropped. -->
+				<div class="centered">
+					<div class="frame">
+						{#if config.style === 'likes'}
+							<Likes {data} {config} {loading} />
+						{:else}
+							<Subscribe {data} {config} {loading} />
+						{/if}
+					</div>
+				</div>
+			{:else if config.style === 'channel'}
+				<Channel {data} {config} {loading} room={stageWidth - 32} />
+			{:else if config.style === 'comment'}
+				<Comment {data} {config} {loading} room={stageWidth - 32} />
+			{:else if config.style === 'mobile'}
+				<Fit room={stageWidth - 32}>
+					<Mobile {data} bind:config {loading} />
+				</Fit>
+			{:else}
+				<Computer {data} bind:config {loading} />
+			{/if}
+		{/if}
+	</div>
 </div>
+<p>
+	{#if isButton}
+		{$_('cards.green_screen_info')}
+	{:else if config.style === 'comment'}
+		{#if !data?.comment}{$_('cards.comment_example')}{/if}
+		{$_('cards.comment_hint')}
+	{:else if config.style === 'channel'}
+		{$_('cards.channel_hint')}
+	{:else}
+		{$_(config.greenScreen ? 'cards.swap_hint' : 'configuration.title_hint')}
+	{/if}
+</p>
 
 <style lang="scss">
-	.design {
+	.ambient {
 		position: relative;
-		display: flex;
-		flex-direction: column;
+		isolation: isolate;
+	}
 
-		background: repeating-conic-gradient(#131317 0% 25%, #232330 0% 50%);
-		background-size: 25px 25px;
-		align-items: center;
-		justify-content: center;
-		border-radius: 0.75rem;
-		min-width: 40vw;
-		min-height: 40vh;
+	/* YouTube's ambient mode: the thumbnail lights the area around the stage */
+	.glow {
+		position: absolute;
+		z-index: -1;
+		inset: -12px;
+		background-size: cover;
+		background-position: center;
+		filter: blur(56px) saturate(1.4);
+		opacity: 0.5;
+		pointer-events: none;
+	}
+
+	.stage {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		place-items: center;
+		min-height: 480px;
 		padding: 1rem;
-		width: min-content;
+		border-radius: 1rem;
+		/* the cards imitate YouTube, whatever font the interface uses */
+		font-family: 'Roboto', sans-serif;
+		background: repeating-conic-gradient(#161616 0% 25%, #222222 0% 50%) 0 0 / 24px 24px;
+
+		position: relative;
+		overflow: clip;
 
 		&.green-screen {
 			background: #00ff00;
 		}
+	}
 
-		.background {
-			position: absolute;
+	.centered {
+		position: absolute;
+		top: 50%;
+		left: 50%;
+		transform: translate(-50%, -50%);
+	}
 
-			z-index: -1;
-			top: 0%;
-			left: 0%;
-			right: 0%;
-			bottom: 0%;
-			border-radius: 0.75rem;
-			background-size: cover;
-			background-position: center;
-			background-repeat: no-repeat;
-			opacity: 0.5;
+	.frame {
+		position: relative;
+		display: grid;
+		place-items: center;
+		width: 640px;
+		height: 360px;
 
-			filter: blur(2em);
-		}
-
-		.green-screen-info {
-			position: absolute;
-			bottom: 1rem;
-			left: 50%;
-			transform: translateX(-50%);
-			background: rgba(0, 0, 0, 0.8);
-			color: #fff;
-			padding: 0.5rem 1rem;
-			border-radius: 0.5rem;
-			font-size: 0.85rem;
-			max-width: 90%;
-			text-align: center;
-			backdrop-filter: blur(10px);
-			border: 1px solid rgba(255, 255, 255, 0.1);
+		/* a see-through shadow would keep a green edge once keyed */
+		:global(.likes-card),
+		:global(.subscribe-card) {
+			box-shadow: none;
 		}
 	}
 
-	@media screen and (max-width: 700px) {
-		.design {
-			padding: 1rem;
-			min-width: 90vw;
+	.scene {
+		position: relative;
+		overflow: hidden;
+		background: #0f0f0f;
+	}
 
-			.green-screen-info {
-				font-size: 0.75rem;
-				padding: 0.4rem 0.8rem;
-			}
+	.backdrop {
+		position: absolute;
+		inset: -40px;
+		background-size: cover;
+		background-position: center;
+		filter: blur(20px) brightness(0.75);
+	}
+
+	.holder {
+		position: absolute;
+		inset: 0;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		place-items: center;
+		padding: 16px;
+	}
+
+	p {
+		margin-top: 0.75rem;
+		text-align: center;
+		font-size: 0.85rem;
+		color: #c8c8c8;
+	}
+
+	@media (max-width: 700px) {
+		.stage {
+			min-height: 360px;
 		}
 	}
 </style>

@@ -1,164 +1,487 @@
 <script>
 	import { onMount } from 'svelte';
+	import { _ } from 'svelte-i18n';
 	import Configuration from '$lib/components/Configuration.svelte';
 	import Card from '$lib/components/Card.svelte';
+	import TrustedBy from '$lib/components/TrustedBy.svelte';
+	import { demoCard } from '$lib/demo';
+	import { snacks } from '$lib/stores/snacks';
+	import {
+		cardKey,
+		decodeConfig,
+		encodeConfig,
+		findChannel,
+		findCommentId,
+		findVideoId
+	} from '$lib/video';
 
-	const regex =
-		/(?:https?:\/\/)?(?:(?:(?:www\.|m\.)?youtube\.com|music\.youtube\.com)\/(?:shorts\/|live\/|watch\?v=|v\/|e(?:mbed)?\/|[^\/\n\s]+\/\S+\/|\S*?[?&]v=)|youtu\.be\/)([a-zA-Z0-9_-]{11})/;
-
-	/**
-	 * @type {{ initial: boolean, thumbnailUrl: string, thumbnail: string, channelLogoUrl: string, channelLogo: string, title: string, channel: string, views: string, time: string, duration: string, isLive: boolean, isUpcoming: boolean, startDate: string, viewers: string, likes?: string, subscribers?: string } | null}
-	 */
+	/** @type {any} */
 	let data = null;
 
-	/**
-	 * @type {{ style: string, initial: boolean, displayChannel: boolean, duration: number, displayMeta: boolean, theme: string, size: number, displayDuration: boolean, url?: string, advanced: boolean, rounding: number, textSize: number, spacing: number, autoPaste: boolean, greenScreen: boolean }}
-	 */
+	/** @type {any} */
 	let config = {
-		initial: true,
-		displayChannel: false,
-		duration: 0,
-		displayMeta: true,
+		version: 2, // raise it when a new default has to reach returning visitors
+		style: 'computer',
 		theme: 'white',
-		size: 2,
+		scene: null,
+		displayChannel: true,
+		displayChannelName: true,
+		commentFormat: 'wide',
+		maxLines: 4, // of a comment; 0 shows all of it
+		displayAuthor: true,
+		displayBanner: true,
+		displayVideos: true,
+		displayMeta: true,
+		displayCursor: true,
 		displayDuration: true,
+		duration: 0,
+		size: 2,
+		motion: 'bounce',
+		seconds: 4, // an animated card stays on screen
 		advanced: false,
 		rounding: 1,
 		textSize: 1,
 		spacing: 1,
-		autoPaste: false,
-		style: 'computer',
-		greenScreen: false
+		greenScreen: false,
+		autoPaste: false
 	};
+
+	/** @type {{ url: string, title: string, thumbnailUrl: string }[]} */
+	let recent = [];
+
+	let url = '';
+
+	/** @type {HTMLInputElement} */
+	let linkInput;
 
 	let loading = false;
+	let mounted = false;
+	let lastRequest = 0;
+	/** The card being loaded, and the last one whose missing details were asked for. */
+	let pending = '';
+	let completed = '';
 
-	$: updateLocalStorage('config', config);
-	$: updateLocalStorage('data', data);
+	$: if (mounted) save('config', config);
+	$: if (mounted && config.url) save('data', data);
+	$: if (mounted) save('recent', recent);
+	$: if (mounted) updateAddress(config);
+
+	/**
+	 * @param {string} key
+	 * @param {any} value
+	 */
+	const save = (key, value) => {
+		try {
+			localStorage.setItem(key, JSON.stringify(value));
+		} catch {
+			// storage full or blocked: the page still works, it just forgets
+		}
+	};
+
+	/** @param {string} key */
+	const load = (key) => {
+		try {
+			return JSON.parse(localStorage.getItem(key) || 'null');
+		} catch {
+			return null;
+		}
+	};
+
+	/** @param {any} config */
+	const updateAddress = (config) => {
+		try {
+			const params = new URLSearchParams({ config: encodeConfig(config) });
+			history.replaceState(history.state, '', `?${params}`);
+		} catch {
+			// Safari limits how often the address can change
+		}
+	};
+
+	/** @param {object} body */
+	const fetchInfo = async (body) => {
+		const response = await fetch(`/_api/info`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ ...body, language: navigator.language })
+		});
+		if (!response.ok) throw new Error(`HTTP ${response.status}`);
+		return response.json();
+	};
+
+	/**
+	 * @param {string} link
+	 * @param {boolean} notify
+	 * @param {boolean} keepStyle by default, the style follows the kind of link
+	 */
+	const loadVideo = async (link, notify = true, keepStyle = false) => {
+		const videoId = findVideoId(link);
+		const channel = videoId ? null : findChannel(link);
+		if (!videoId && !channel) {
+			if (notify) snacks.error($_('configuration.invalid_url'));
+			return;
+		}
+		// Pasting a link then pressing Enter asks for the same card twice.
+		if (loading && pending === cardKey(link)) return;
+
+		const commentId = findCommentId(link);
+		let style = config.style;
+		if (keepStyle) {
+			// the style came with the link or the last visit
+		} else if (commentId) style = 'comment';
+		else if (channel) {
+			if (style !== 'subscribe') style = 'channel';
+		} else if (style === 'comment' || (style === 'channel' && data?.isChannel)) {
+			// back from a link that had picked the style by itself
+			style = 'computer';
+		}
+
+		const request = ++lastRequest;
+		pending = cardKey(link);
+		loading = true;
+		try {
+			const video = await fetchInfo({ videoId, commentId, channel, full: style === 'channel' });
+			if (request !== lastRequest) return;
+
+			// A title typed for another video must not stay on this one.
+			if (findVideoId(config.url) !== videoId) config.customTitle = undefined;
+			config.style = style;
+			config.url = link;
+			data = video;
+			completed = '';
+			recent = [
+				{ url: link, title: video.comment?.text || video.title, thumbnailUrl: video.thumbnailUrl },
+				...recent.filter((item) => cardKey(item.url) !== cardKey(link))
+			].slice(0, 8);
+		} catch {
+			if (request === lastRequest) snacks.error($_('configuration.error_when_fetching'));
+		} finally {
+			if (request === lastRequest) loading = false;
+		}
+	};
+
+	/**
+	 * Each style only loads what it shows: fetch the rest when the visitor picks one that needs more.
+	 * @param {string} style
+	 * @param {any} card
+	 * @param {boolean} busy
+	 */
+	const completeCard = async (style, card, busy) => {
+		if (busy || !card || !config.url) return;
+		const full = style === 'channel';
+		if (style === 'comment' || (full ? card.videos : card.channelLogo)) return;
+
+		// Once per card and need, or a failure would be retried forever.
+		const need = `${cardKey(config.url)} ${full}`;
+		if (completed === need) return;
+		completed = need;
+
+		// Saved by an older version of the site.
+		if (!card.channelId) return loadVideo(config.url, false, true);
+
+		const request = ++lastRequest;
+		loading = true;
+		try {
+			const details = await fetchInfo({ channel: card.channelId, full });
+			if (request === lastRequest) data = { ...details, ...card, isChannel: card.isChannel };
+		} catch {
+			if (request === lastRequest) snacks.error($_('configuration.error_when_fetching'));
+		} finally {
+			if (request === lastRequest) loading = false;
+		}
+	};
+
+	$: if (mounted) completeCard(config.style, data, loading);
+
+	// The clipboard is only readable while the page has focus, so check when the user comes back.
+	const pasteFromClipboard = async () => {
+		if (!config.autoPaste) return;
+		try {
+			const text = await navigator.clipboard.readText();
+			if ((findVideoId(text) || findChannel(text)) && cardKey(text) !== cardKey(config.url)) {
+				url = text;
+				loadVideo(text);
+			}
+		} catch {
+			// permission refused
+		}
+	};
+
+	// A channel name typed by hand is valid at every letter: only load it once pasted or submitted.
+	const onInput = (/** @type {any} */ event) => {
+		const pasted = event.inputType === 'insertFromPaste';
+		// Typing after the video's id, such as &t=30, is still the same card.
+		if (pasted || (findVideoId(url) && cardKey(url) !== cardKey(config.url))) loadVideo(url, false);
+	};
+
+	const toggleAutoPaste = () => {
+		config.autoPaste = !config.autoPaste;
+		pasteFromClipboard();
+	};
+
+	/**
+	 * It used to be an advanced option, saved but without effect when those were off.
+	 * @param {any} old
+	 */
+	const forgetGreenScreen = (old) => {
+		if (!old.advanced) delete old.greenScreen;
+	};
 
 	onMount(() => {
-		const savedConfig = localStorage.getItem('config');
-		const savedData = localStorage.getItem('data');
-
-		if (savedConfig) {
-			config = JSON.parse(savedConfig);
+		const saved = load('config') || {};
+		if (saved.version !== config.version) {
+			// Saved when these were off by default: turn them on once, later choices are kept.
+			delete saved.version;
+			forgetGreenScreen(saved);
+			delete saved.displayChannel;
+			delete saved.displayChannelName;
+			delete saved.displayMeta;
 		}
+		config = { ...config, ...saved };
+		recent = load('recent') || [];
+		data = (config.url && load('data')) || demoCard(navigator.language);
 
-		if (savedData) {
-			data = JSON.parse(savedData);
-		} else {
-			data = {
-				initial: true,
-				thumbnail: '/thumbnail.webp',
-				channelLogo: '/basti-logo.png',
-				title: 'Je quitte mon CDI de Designer',
-				channel: 'BastiUi',
-				views: '31,2 k',
-				time: 'il y a 2 ans',
-				duration: '09:27'
-			};
+		const shared = decodeConfig(new URLSearchParams(location.search).get('config'));
+		if (shared) {
+			if (!shared.version) forgetGreenScreen(shared);
+			const isOtherVideo = shared.url && shared.url !== config.url;
+			config = { ...config, customTitle: undefined, ...shared, version: config.version };
+			if (isOtherVideo) loadVideo(shared.url, true, true);
 		}
+		mounted = true;
 
-		const urlParams = new URLSearchParams(window.location.search);
-		const sharedData = urlParams.get('config');
-
-		if (sharedData) {
-			/**
-			 * @type {{ url: string }}
-			 */
-			const parsedData = JSON.parse(atob(sharedData));
-
-			const difference = config.url != parsedData.url;
-
-			config = {
-				...config,
-				...parsedData
-			};
-
-			if (difference) {
-				getVideo();
-			}
+		// Ready to paste. Not on touch screens, where the keyboard would cover the page.
+		if (matchMedia('(hover: hover) and (pointer: fine)').matches) {
+			linkInput.focus({ preventScroll: true });
 		}
 	});
-
-	const getVideo = async () => {
-		const videoId = findVideoId(config.url);
-
-		try {
-			loading = true;
-			const response = await fetch(`/_api/info`, {
-				method: 'POST',
-				headers: {
-					'Content-Type': 'application/json'
-				},
-				body: JSON.stringify({ videoId, language: navigator.language })
-			});
-
-			if (response.status !== 200) {
-				return;
-			}
-
-			data = await response.json();
-			loading = false;
-		} catch (error) {
-			loading = false;
-		}
-	};
-
-	/**
-	 *
-	 * @param url {string}
-	 */
-	const findVideoId = (url) => {
-		const match = url.match(regex);
-		return match ? match[1] : null;
-	};
-
-	/**
-	 *
-	 * @param type {string}
-	 * @param value {any}
-	 */
-	const updateLocalStorage = (type, value) => {
-		try {
-			if (typeof localStorage !== 'undefined') {
-				if (value.initial) {
-					value.initial = false;
-					return;
-				}
-
-				if (type === 'config') {
-					localStorage.setItem('config', JSON.stringify(value));
-				} else {
-					localStorage.setItem('data', JSON.stringify(value));
-				}
-
-				updateQueryParams();
-			}
-		} catch (e) {}
-	};
-
-	const updateQueryParams = () => {
-		const params = new URLSearchParams();
-		params.set('config', btoa(JSON.stringify(config)));
-
-		history.pushState({}, '', `?${params.toString()}`);
-	};
 </script>
 
-<section>
-	<Card bind:data bind:config bind:loading />
+<svelte:window on:focus={pasteFromClipboard} />
 
-	<Configuration bind:config bind:data bind:loading />
-</section>
+<main class="layout">
+	<form on:submit|preventDefault={() => loadVideo(url)}>
+		<input
+			type="text"
+			inputmode="url"
+			autocomplete="off"
+			bind:this={linkInput}
+			bind:value={url}
+			on:input={onInput}
+			placeholder={$_('configuration.paste_youtube_url')}
+			aria-label={$_('configuration.paste_youtube_url')}
+		/>
+		<button
+			type="button"
+			class="auto"
+			aria-pressed={config.autoPaste}
+			aria-label={$_('configuration.enable_auto_update')}
+			title={config.autoPaste
+				? $_('configuration.disable_auto_update')
+				: $_('configuration.enable_auto_update')}
+			on:click={toggleAutoPaste}
+		>
+			<svg
+				width="20"
+				height="20"
+				viewBox="0 0 24 24"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="1.5"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+				aria-hidden="true"
+			>
+				<path
+					d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2H9z"
+				/>
+				{#if !config.autoPaste}<path d="M3 3l18 18" />{/if}
+			</svg>
+		</button>
+		<button type="submit" disabled={loading}>{$_('configuration.create')}</button>
+	</form>
+
+	<section class="workspace">
+		<div class="preview">
+			<Card {data} bind:config {loading} />
+
+			{#if recent.length}
+				<h2>{$_('configuration.recent')}</h2>
+				<ul>
+					{#each recent as item (item.url)}
+						<li>
+							<button
+								type="button"
+								title={item.title}
+								aria-label={item.title}
+								on:click={() => loadVideo(item.url)}
+							>
+								<img src={item.thumbnailUrl} alt="" loading="lazy" />
+							</button>
+						</li>
+					{/each}
+				</ul>
+			{/if}
+		</div>
+
+		<Configuration bind:config {data} />
+	</section>
+
+	<TrustedBy />
+
+	<!-- Hydration keeps the server's English {@html}; the key redraws it in the visitor's language. -->
+	{#key mounted}
+		<footer>
+			<p>{@html $_('description')}</p>
+			<p>{@html $_('configuration.information')}</p>
+		</footer>
+	{/key}
+</main>
 
 <style lang="scss">
-	section {
-		accent-color: red;
+	.layout {
+		width: 100%;
+		max-width: 1280px;
+		margin: 0 auto;
+		padding: 0.75rem 1.5rem 2rem;
+	}
+
+	form {
+		position: relative; // stays above the stage's glow
 		display: flex;
-		flex-wrap: wrap;
-		justify-content: center;
-		grid-template-columns: 1fr 400px;
+		gap: 0.25rem;
+		margin-bottom: 1.5rem;
+		padding: 0.3rem;
+		border: 1px solid var(--line);
+		border-radius: 2rem;
+		background: var(--bg);
+
+		&:focus-within {
+			border-color: var(--text);
+		}
+
+		input {
+			flex: 1;
+			min-width: 0;
+			padding: 0 1rem;
+			border: 0;
+			outline: 0;
+			background: none;
+			font-size: 1rem;
+		}
+
+		button {
+			padding: 0.6rem 1.2rem;
+			border: 0;
+			border-radius: 2rem;
+			background: var(--raised);
+			font-weight: 600;
+			white-space: nowrap;
+
+			&:hover {
+				background: #3a3a3a;
+			}
+		}
+
+		.auto {
+			display: grid;
+			place-items: center;
+			padding: 0 0.7rem;
+			background: none;
+			color: var(--muted);
+
+			&[aria-pressed='true'] {
+				background: var(--text);
+				color: #0f0f0f;
+			}
+		}
+	}
+
+	.workspace {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) 340px;
+		align-items: start;
 		gap: 1.5rem;
+	}
+
+	.preview {
+		min-width: 0;
+	}
+
+	h2 {
+		margin: 1.5rem 0 0.6rem;
+		font-size: 0.95rem;
+		font-weight: 600;
+	}
+
+	ul {
+		display: flex;
+		gap: 0.6rem;
+		overflow-x: auto;
+		padding: 3px 3px 1rem; // the scrollbar sits below the thumbnails, not on them
+		scrollbar-width: thin;
+		scrollbar-color: #5c5c5c transparent;
+		list-style: none;
+
+		button {
+			display: block;
+			border: 0;
+			border-radius: 0.5rem;
+			overflow: hidden;
+			background: var(--raised);
+		}
+
+		img {
+			display: block;
+			width: 128px;
+			aspect-ratio: 16 / 9;
+			object-fit: cover;
+			transition: opacity 120ms;
+		}
+
+		button:hover img {
+			opacity: 0.75;
+		}
+	}
+
+	footer {
+		display: grid;
+		gap: 0.4rem;
+		max-width: 68ch;
+		margin-top: 2.5rem;
+		font-size: 0.85rem;
+		line-height: 1.5;
+		color: var(--muted);
+
+		:global(a) {
+			color: var(--text) !important;
+		}
+	}
+
+	// phones ask for permission on every clipboard read
+	@media (hover: none) and (pointer: coarse) {
+		form .auto {
+			display: none;
+		}
+	}
+
+	@media (max-width: 800px) {
+		.workspace {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
+
+	@media (max-width: 700px) {
+		.layout {
+			padding: 0.25rem 1rem 2rem;
+		}
+
+		form input {
+			padding: 0 0.25rem 0 0.75rem;
+		}
+
+		form button {
+			padding: 0.6rem 0.9rem;
+			font-size: 0.85rem;
+		}
 	}
 </style>
