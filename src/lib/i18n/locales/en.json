@@ -103,5 +103,6 @@
         "button": "Buy me a coffee",
         "text": "This tool is free and has no ads. Did it save you some time?",
         "decline": "No thanks"
-    }
+    },
+    "statistics": "Loaded videos and exported cards are recorded anonymously for the site’s statistics."
 }

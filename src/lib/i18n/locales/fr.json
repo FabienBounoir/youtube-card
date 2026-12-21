@@ -103,5 +103,6 @@
         "button": "Offrir un café",
         "text": "Cet outil est gratuit et sans pub. Il t’a fait gagner du temps ?",
         "decline": "Non merci"
-    }
+    },
+    "statistics": "Les vidéos chargées et les cartes exportées sont enregistrées de façon anonyme pour les statistiques du site."
 }

@@ -333,6 +333,7 @@
 		<footer>
 			<p>{@html $_('description')}</p>
 			<p>{@html $_('configuration.information')}</p>
+			<p>{$_('statistics')}</p>
 		</footer>
 	{/key}
 </main>

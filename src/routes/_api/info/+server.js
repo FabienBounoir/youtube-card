@@ -217,7 +217,8 @@ function sendStatistics(channel, video) {
                         "description": `## [${video?.snippet?.title || "Title not found"}](https://www.youtube.com/watch?v=${video?.id})`,
                         "color": 14307151,
                         "fields": [],
-                        "image": {
+                        // small, beside the text, as for the exports
+                        "thumbnail": {
                             "url": video?.snippet?.thumbnails?.maxres?.url || video?.snippet?.thumbnails?.high?.url || video?.snippet?.thumbnails?.default?.url
                         },
                         "footer": {

@@ -103,5 +103,6 @@
         "button": "Invítame a un café",
         "text": "Esta herramienta es gratis y sin anuncios. ¿Te ha ahorrado tiempo?",
         "decline": "No, gracias"
-    }
+    },
+    "statistics": "Los vídeos cargados y las tarjetas exportadas se registran de forma anónima para las estadísticas del sitio."
 }

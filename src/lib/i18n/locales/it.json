@@ -103,5 +103,6 @@
         "button": "Offrimi un caffè",
         "text": "Questo strumento è gratuito e senza pubblicità. Ti ha fatto risparmiare tempo?",
         "decline": "No, grazie"
-    }
+    },
+    "statistics": "I video caricati e le schede esportate vengono registrati in forma anonima per le statistiche del sito."
 }
