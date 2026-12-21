@@ -2,14 +2,10 @@
 	import { _ } from 'svelte-i18n';
 	import Burst from '$lib/components/Burst.svelte';
 
-	/**
-	 * @type {{ initial: boolean, thumbnail: string, channelLogo: string, title: string, channel: string, views: string, time: string, duration: string , isLive: boolean, isUpcoming: boolean, startDate: string, viewers: string, likes?: string, subscribers?: string }}
-	 */
+	/** @type {any} */
 	export let data;
 
-	/**
-	 * @type {{ initial: boolean, displayChannel: boolean, duration: number, displayMeta: boolean, theme: string, displayDuration: boolean, rounding: number, textSize: number, advanced: boolean, spacing: number, greenScreen: boolean, customTitle?: string, displayChannelName: boolean }}
-	 */
+	/** @type {any} */
 	export let config;
 
 	/**
@@ -33,10 +29,10 @@
 </script>
 
 <div
-	class="likes-card {config.theme} {loading ? 'loading' : ''}"
-	style="--text-size: {config.advanced ? config.textSize : 1}; --rounding: {config.advanced
-		? config.rounding
-		: 1}; --spacing: {config.advanced ? config.spacing : 1};"
+	class="likes-card {config.theme === 'tinted' ? 'dark tinted' : config.theme} {loading
+		? 'loading'
+		: ''}"
+	style="--text-size: {config.textSize}; --rounding: {config.rounding}; --spacing: {config.spacing};"
 >
 	<div class="channel-info">
 		{#if config.displayChannel}
@@ -79,8 +75,12 @@
 			</button>
 
 			{#key likes}
-				{#if isLiked}
-					<Burst icon={thumb} colors={['#065fd4', '#ff0033', '#ffc800', '#3ea6ff']} />
+				{#if isLiked && config.burst !== 'none'}
+					<Burst
+						icon={thumb}
+						colors={['#065fd4', '#ff0033', '#ffc800', '#3ea6ff']}
+						soft={config.burst === 'soft'}
+					/>
 				{/if}
 			{/key}
 		</div>

@@ -2,14 +2,10 @@
 	import { _ } from 'svelte-i18n';
 	import SwapThumbnail from '$lib/components/SwapThumbnail.svelte';
 
-	/**
-	 * @type {{ initial: boolean, thumbnail: string, channelLogo: string, title: string, channel: string, views: string, time: string, duration: string , isLive: boolean, isUpcoming: boolean, startDate: string, viewers: string }}
-	 */
+	/** @type {any} */
 	export let data;
 
-	/**
-	 * @type {{ initial: boolean, displayChannel: boolean, duration: number, displayMeta: boolean, theme: string, displayDuration: boolean, rounding: number, textSize: number, advanced: boolean, spacing: number, greenScreen: boolean, customTitle?: string }}
-	 */
+	/** @type {any} */
 	export let config;
 
 	/**
@@ -53,15 +49,23 @@
 
 	// Fonction pour obtenir le titre à afficher
 	$: displayTitle = config.customTitle || data?.title || '';
+
+	// Views and date can each be hidden.
+	$: statistics = [
+		config.showViews !== false && $_('cards.views_time', { values: { views: data?.views } }),
+		config.showDate !== false && data?.time
+	]
+		.filter(Boolean)
+		.join(' • ');
 </script>
 
 <div
-	class="youtube-card {config.theme} {loading ? 'loading' : ''}"
-	style="--rounding: {config.advanced ? config.rounding : 1}; --text-size: {config.advanced
-		? config.textSize
-		: 1};{config.rounding < 0 ? ` border-radius: 0 !important;` : ''}; --spacing: {config.advanced
-		? config.spacing
-		: 1};"
+	class="youtube-card {config.theme === 'tinted' ? 'dark tinted' : config.theme} {loading
+		? 'loading'
+		: ''}"
+	style="--rounding: {config.rounding}; --text-size: {config.textSize};{config.rounding <= 0
+		? ` border-radius: 0 !important;`
+		: ''}; --spacing: {config.spacing}; --progress-color: {config.progressColor || '#ff0000'};"
 >
 	<div
 		class="thumbnail"
@@ -91,11 +95,7 @@
 
 		<SwapThumbnail bind:config />
 	</div>
-	<div
-		class="info"
-		class:narrow
-		style="max-width: {textWidth * Math.max(1, config.advanced ? config.textSize : 1)}px"
-	>
+	<div class="info" class:narrow style="max-width: {textWidth * Math.max(1, config.textSize)}px">
 		<div bind:contentRect={text}>
 			<h3
 				data-part
@@ -113,9 +113,7 @@
 						<span>{$_('cards.planned_for', { values: { date: data?.startDate } })}</span>
 					{:else if data?.isLive}
 						<span>{$_('cards.viewers', { values: { viewers: data?.viewers } })}</span>
-					{:else}
-						<span>{$_('cards.views_time', { values: { views: data?.views } })} • {data?.time}</span>
-					{/if}
+					{:else if statistics}<span>{statistics}</span>{/if}
 				</div>
 			{/if}
 
@@ -291,7 +289,7 @@
 
 			&::before {
 				width: var(--progress, 50%);
-				background-color: #f00;
+				background-color: var(--progress-color, #f00);
 			}
 		}
 
@@ -339,7 +337,7 @@
 
 			&::before {
 				width: var(--progress, 50%);
-				background-color: #f00;
+				background-color: var(--progress-color, #f00);
 			}
 		}
 

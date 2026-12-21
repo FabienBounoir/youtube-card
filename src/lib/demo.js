@@ -40,6 +40,8 @@ export const demoCard = (language) => ({
 	banner: '/demo/banner.jpg',
 	subscribers: '159 k',
 	videoCount: '437',
+	description: 'Design d’interface et graphisme ✌️',
+	videosKind: 'latest',
 	videos: [
 		{
 			title: "J'ai créé le DUOLINGO du langage des JEUNES",

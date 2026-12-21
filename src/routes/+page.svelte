@@ -4,6 +4,7 @@
 	import Configuration from '$lib/components/Configuration.svelte';
 	import Card from '$lib/components/Card.svelte';
 	import TrustedBy from '$lib/components/TrustedBy.svelte';
+	import { CUSTOM_DEFAULTS } from '$lib/defaults';
 	import { demoCard } from '$lib/demo';
 	import { snacks } from '$lib/stores/snacks';
 	import {
@@ -20,7 +21,7 @@
 
 	/** @type {any} */
 	let config = {
-		version: 2, // raise it when a new default has to reach returning visitors
+		version: 3, // raise it, and add a step to migrate(), when a new default has to reach returning visitors
 		style: 'computer',
 		theme: 'white',
 		scene: null,
@@ -33,15 +34,19 @@
 		displayVideos: true,
 		displayMeta: true,
 		displayCursor: true,
+		...CUSTOM_DEFAULTS,
+		// Animation tab
+		pace: 'normal',
+		place: 'center',
+		videoSize: 66,
+		exitScreen: true,
+		handFrom: 'bottom-right',
+		burst: 'strong',
 		displayDuration: true,
 		duration: 0,
 		size: 2,
 		motion: 'bounce',
 		seconds: 4, // an animated card stays on screen
-		advanced: false,
-		rounding: 1,
-		textSize: 1,
-		spacing: 1,
 		greenScreen: false,
 		autoPaste: false
 	};
@@ -139,7 +144,13 @@
 		pending = cardKey(link);
 		loading = true;
 		try {
-			const video = await fetchInfo({ videoId, commentId, channel, full: style === 'channel' });
+			const video = await fetchInfo({
+				videoId,
+				commentId,
+				channel,
+				full: style === 'channel',
+				popular: config.channelVideos === 'popular'
+			});
 			if (request !== lastRequest) return;
 
 			// A title typed for another video must not stay on this one.
@@ -164,14 +175,21 @@
 	 * @param {string} style
 	 * @param {any} card
 	 * @param {boolean} busy
+	 * @param {string} videosKind latest or popular, for the channel card
+	 * @param {boolean} heart the creator's heart on a comment shows the channel's logo
 	 */
-	const completeCard = async (style, card, busy) => {
+	const completeCard = async (style, card, busy, videosKind, heart) => {
 		if (busy || !card || !config.url) return;
 		const full = style === 'channel';
-		if (style === 'comment' || (full ? card.videos : card.channelLogo)) return;
+		const needed = full
+			? !card.videos || (card.videosKind ?? 'latest') !== videosKind
+			: style === 'comment'
+				? heart && !card.channelLogo
+				: !card.channelLogo;
+		if (!needed) return;
 
 		// Once per card and need, or a failure would be retried forever.
-		const need = `${cardKey(config.url)} ${full}`;
+		const need = `${cardKey(config.url)} ${full} ${videosKind} ${heart}`;
 		if (completed === need) return;
 		completed = need;
 
@@ -181,8 +199,23 @@
 		const request = ++lastRequest;
 		loading = true;
 		try {
-			const details = await fetchInfo({ channel: card.channelId, full });
-			if (request === lastRequest) data = { ...details, ...card, isChannel: card.isChannel };
+			const details = await fetchInfo({
+				channel: card.channelId,
+				full,
+				popular: videosKind === 'popular'
+			});
+			if (request !== lastRequest) return;
+			data = {
+				...details,
+				...card,
+				isChannel: card.isChannel,
+				// asked for again on purpose: these replace what the card had
+				...(full && {
+					banner: details.banner,
+					videos: details.videos,
+					videosKind: details.videosKind
+				})
+			};
 		} catch {
 			if (request === lastRequest) snacks.error($_('configuration.error_when_fetching'));
 		} finally {
@@ -190,7 +223,8 @@
 		}
 	};
 
-	$: if (mounted) completeCard(config.style, data, loading);
+	$: if (mounted)
+		completeCard(config.style, data, loading, config.channelVideos, !!config.creatorHeart);
 
 	// The clipboard is only readable while the page has focus, so check when the user comes back.
 	const pasteFromClipboard = async () => {
@@ -219,32 +253,41 @@
 	};
 
 	/**
-	 * It used to be an advanced option, saved but without effect when those were off.
+	 * Brings settings saved, or shared, by an older version of the site up to date.
 	 * @param {any} old
 	 */
-	const forgetGreenScreen = (old) => {
-		if (!old.advanced) delete old.greenScreen;
+	const migrate = (old) => {
+		const version = old.version ?? 1;
+		if (version < 2) {
+			// These were off by default: turn them on once, later choices are kept.
+			delete old.displayChannel;
+			delete old.displayChannelName;
+			delete old.displayMeta;
+			// It used to be an advanced option, saved but without effect when those were off.
+			if (!old.advanced) delete old.greenScreen;
+		}
+		// The advanced options switch is gone: what was saved behind it, switched off, did nothing.
+		if (version < 3 && !old.advanced) {
+			delete old.rounding;
+			delete old.textSize;
+			delete old.spacing;
+		}
+		delete old.advanced;
+		delete old.version;
+		return old;
 	};
 
 	onMount(() => {
-		const saved = load('config') || {};
-		if (saved.version !== config.version) {
-			// Saved when these were off by default: turn them on once, later choices are kept.
-			delete saved.version;
-			forgetGreenScreen(saved);
-			delete saved.displayChannel;
-			delete saved.displayChannelName;
-			delete saved.displayMeta;
-		}
+		const saved = migrate(load('config') || {});
 		config = { ...config, ...saved };
 		recent = load('recent') || [];
 		data = (config.url && load('data')) || demoCard(navigator.language);
 
 		const shared = decodeConfig(new URLSearchParams(location.search).get('config'));
 		if (shared) {
-			if (!shared.version) forgetGreenScreen(shared);
+			migrate(shared);
 			const isOtherVideo = shared.url && shared.url !== config.url;
-			config = { ...config, customTitle: undefined, ...shared, version: config.version };
+			config = { ...config, customTitle: undefined, ...shared };
 			if (isOtherVideo) loadVideo(shared.url, true, true);
 		}
 		mounted = true;

@@ -17,7 +17,10 @@
 	export let scene = undefined;
 
 	$: banner = config.displayBanner && data?.banner;
-	$: videos = (config.displayVideos && data?.videos) || [];
+	$: videos = ((config.displayVideos && data?.videos) || []).slice(
+		0,
+		config.channelVideoCount ?? 3
+	);
 	// Side by side, thumbnails would be tiny in a square or vertical picture, and fewer than three
 	// would leave a hole.
 	$: stacked = videos.length < 3 || (!!scene && scene[0] <= 360);
@@ -34,14 +37,13 @@
 
 <Fit {room} {scene}>
 	<div
-		class="channel-card {config.theme}"
+		class="channel-card {config.theme === 'tinted' ? 'dark tinted' : config.theme}"
 		class:loading
 		class:stacked
-		style="{width ? `width: ${width}px;` : ''} --rounding: {config.advanced
-			? Math.max(0, config.rounding)
-			: 1}; --text-size: {config.advanced ? config.textSize : 1}; --spacing: {config.advanced
-			? config.spacing
-			: 1};"
+		style="{width ? `width: ${width}px;` : ''} --rounding: {Math.max(
+			0,
+			config.rounding
+		)}; --text-size: {config.textSize}; --spacing: {config.spacing};"
 	>
 		{#if banner}<img class="banner" src={banner} alt="" />{/if}
 
@@ -56,6 +58,10 @@
 				</span>
 			</div>
 		</div>
+
+		{#if config.displayDescription && data?.description}
+			<p class="description" class:indented={banner}>{data.description}</p>
+		{/if}
 
 		{#if videos.length}
 			<div class="videos">
@@ -146,6 +152,23 @@
 			color: var(--ink);
 			text-overflow: ellipsis;
 			white-space: nowrap;
+		}
+	}
+
+	.description {
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		overflow: hidden;
+		max-width: 440px;
+		margin-top: -0.4rem;
+		font-size: calc(0.85rem * var(--text-size, 1));
+		line-height: 1.35;
+		color: var(--muted);
+
+		&.indented {
+			padding-left: 0.75rem;
 		}
 	}
 

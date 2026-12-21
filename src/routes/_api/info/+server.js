@@ -69,10 +69,10 @@ const bannerUrl = (channelInfo) => {
 /**
  * @param {string} channelId
  */
-const latestVideos = async (channelId) => {
-    // "UULF" is the uploads playlist without Shorts and lives. It is not documented, so fall back on
-    // "UU", the official one with everything.
-    for (const prefix of ["UULF", "UU"]) {
+const latestVideos = async (channelId, popular) => {
+    // "UULF" is the uploads playlist without Shorts and lives, "UULP" its most viewed ones. They are not
+    // documented, so fall back on "UU", the official one with everything.
+    for (const prefix of [popular ? "UULP" : "UULF", "UU"]) {
         try {
             const items = await youtube("playlistItems", {
                 part: "snippet",
@@ -94,14 +94,15 @@ const latestVideos = async (channelId) => {
 /**
  * @param {any} channelInfo
  * @param {boolean} full with the banner and the latest videos, which only the channel card shows
+ * @param {boolean} [popular] the most viewed videos instead of the latest
  */
-const channelDetails = async (channelInfo, full) => {
+const channelDetails = async (channelInfo, full, popular = false) => {
     const logo = channelInfo?.snippet?.thumbnails?.medium?.url || channelInfo?.snippet?.thumbnails?.default?.url;
     const bannerLink = full && bannerUrl(channelInfo);
     const [channelLogo, banner, videos] = await Promise.all([
         imageToBase64(logo),
         bannerLink ? imageToBase64(bannerLink) : "",
-        full ? latestVideos(channelInfo.id) : undefined
+        full ? latestVideos(channelInfo.id, popular) : undefined
     ]);
     return {
         channelId: channelInfo.id,
@@ -112,7 +113,8 @@ const channelDetails = async (channelInfo, full) => {
         subscribers: formatViews(channelInfo?.statistics?.subscriberCount),
         videoCount: formatViews(channelInfo?.statistics?.videoCount),
         // left out otherwise, which is how the page knows they are missing
-        ...(full && { banner, videos })
+        description: (channelInfo?.snippet?.description || "").replace(/\s+/g, " ").slice(0, 200),
+        ...(full && { banner, videos, videosKind: popular ? "popular" : "latest" })
     };
 };
 
@@ -121,14 +123,14 @@ const channelDetails = async (channelInfo, full) => {
  */
 export const POST = async ({ request }) => {
     // full: see channelDetails()
-    const { videoId, commentId, channel, full, language } = await request.json();
+    const { videoId, commentId, channel, full, popular, language } = await request.json();
 
     if (!videoId) {
         if (typeof channel !== "string" || !channel) return error(400, "Missing link");
         const channelInfo = await findChannelInfo(channel);
         if (!channelInfo) return error(404, "Channel not found");
 
-        const details = await channelDetails(channelInfo, !!full);
+        const details = await channelDetails(channelInfo, !!full, !!popular);
         return json({
             ...details,
             isChannel: true,
@@ -167,7 +169,7 @@ export const POST = async ({ request }) => {
         thumbnail: await imageToBase64(videoInfo?.snippet?.thumbnails?.maxres?.url || videoInfo?.snippet?.thumbnails?.high?.url || videoInfo?.snippet?.thumbnails?.default?.url),
         channelId: videoInfo.snippet.channelId,
         channel: videoInfo.snippet.channelTitle,
-        ...(channelInfo && (await channelDetails(channelInfo, !!full))),
+        ...(channelInfo && (await channelDetails(channelInfo, !!full, !!popular))),
         title: videoInfo?.snippet?.title || "Title not found",
         views: formatViews(videoInfo?.statistics.viewCount),
         likes: formatViews(videoInfo?.statistics?.likeCount),

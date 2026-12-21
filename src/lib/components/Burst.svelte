@@ -11,12 +11,15 @@
 	/** Path of the icon mixed in with the dots, in a 24x24 box. */
 	export let icon = '';
 
-	const count = 18;
+	/** Fewer pieces, closer to the button. */
+	export let soft = false;
+
+	const count = soft ? 10 : 18;
 
 	// Even angles keep the burst centred; the jitter stays smaller than the space between two.
 	const particles = Array.from({ length: count }, (_, i) => {
 		const angle = ((i + (Math.random() - 0.5) * 0.5) / count) * 2 * Math.PI;
-		const distance = (i % 2 ? 34 : 58) + Math.random() * 10;
+		const distance = ((i % 2 ? 34 : 58) + Math.random() * 10) * (soft ? 0.6 : 1);
 		const isIcon = i % 3 === 0;
 		return {
 			isIcon,

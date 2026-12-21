@@ -124,10 +124,11 @@ export const cardOptions = (node, scale) => ({
  * This only sees CSS animations: one driven by JavaScript timers would run ahead.
  * @param {HTMLElement} frame
  * @param {boolean} showCursor
+ * @param {'bottom-right' | 'bottom-left' | 'top'} side where the hand comes from
  * @param {(seconds: number) => void} onProgress seconds of video written so far
  * @returns {Promise<Blob>}
  */
-export const recordAnimation = async (frame, showCursor, onProgress) => {
+export const recordAnimation = async (frame, showCursor, side, onProgress) => {
 	const canvas = document.createElement('canvas');
 	canvas.width = frame.offsetWidth * SCALE;
 	canvas.height = frame.offsetHeight * SCALE;
@@ -213,7 +214,7 @@ export const recordAnimation = async (frame, showCursor, onProgress) => {
 	};
 
 	try {
-		await perform(frame, nextFrame, holdNewAnimations);
+		await perform(frame, nextFrame, holdNewAnimations, side);
 		return await video.finish();
 	} catch (error) {
 		await video.cancel();

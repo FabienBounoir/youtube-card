@@ -28,14 +28,18 @@ const reach = (t) => t ** 3 * (10 - 15 * t + 6 * t ** 2);
  * @param {HTMLElement} frame
  * @param {(cursor: Cursor) => Promise<number>} nextFrame shows one frame and returns the time, in ms
  * @param {() => void} [onClick]
+ * @param {'bottom-right' | 'bottom-left' | 'top'} [side] where the hand comes from and goes back to
  */
-export const perform = async (frame, nextFrame, onClick = () => {}) => {
+export const perform = async (frame, nextFrame, onClick = () => {}, side = 'bottom-right') => {
 	const buttons = () => /** @type {HTMLButtonElement[]} */ ([...frame.querySelectorAll('button')]);
 	if (buttons()[0].getAttribute('aria-pressed') === 'true') buttons()[0].click();
 	await tick();
 
 	// Out of the video, and out of the preview too, whose stage is taller than the frame.
-	const away = { x: frame.offsetWidth * 0.85, y: frame.offsetHeight + 90 };
+	const away = {
+		x: frame.offsetWidth * (side === 'bottom-left' ? 0.15 : side === 'top' ? 0.6 : 0.85),
+		y: side === 'top' ? -150 : frame.offsetHeight + 90
+	};
 	let time = 0;
 	let at = away;
 	let tilt = 0;
@@ -124,8 +128,9 @@ export const perform = async (frame, nextFrame, onClick = () => {}) => {
 /**
  * @param {HTMLElement} frame
  * @param {boolean} showCursor
+ * @param {'bottom-right' | 'bottom-left' | 'top'} [side]
  */
-export const previewPerformance = async (frame, showCursor) => {
+export const previewPerformance = async (frame, showCursor, side) => {
 	const pointer = document.createElement('div');
 	pointer.className = 'pointer';
 	pointer.setAttribute('aria-hidden', 'true');
@@ -135,12 +140,17 @@ export const previewPerformance = async (frame, showCursor) => {
 
 	const start = performance.now();
 	try {
-		await perform(frame, async ({ x, y, tilt, press }) => {
-			pointer.style.transform = `translate(${x}px, ${y}px) rotate(${tilt}deg) scale(${1 - 0.15 * press})`;
-			const now = await new Promise((resolve) => requestAnimationFrame(resolve));
-			if (!frame.isConnected) throw new Error('The card was replaced');
-			return now - start;
-		});
+		await perform(
+			frame,
+			async ({ x, y, tilt, press }) => {
+				pointer.style.transform = `translate(${x}px, ${y}px) rotate(${tilt}deg) scale(${1 - 0.15 * press})`;
+				const now = await new Promise((resolve) => requestAnimationFrame(resolve));
+				if (!frame.isConnected) throw new Error('The card was replaced');
+				return now - start;
+			},
+			undefined,
+			side
+		);
 	} finally {
 		pointer.remove();
 	}

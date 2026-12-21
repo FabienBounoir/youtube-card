@@ -64,28 +64,40 @@ const MOTIONS = {
 
 export const MOTION_NAMES = Object.keys(MOTIONS);
 
+/** How long each step takes, compared with normal. */
+export const PACES = { slow: 1.5, normal: 1, fast: 0.65 };
+
+/**
+ * @typedef {{ pace?: keyof typeof PACES, exit?: boolean }} Timing
+ *   exit: false leaves the card on screen at the end, to be cut while editing
+ */
+
 /**
  * @param {number} seconds how long the card stays, between its entrance and its exit
+ * @param {Timing} [timing]
  * @returns {number} whole length, in ms
  */
-export const totalLength = (seconds) => BEFORE + ENTER + seconds * 1000 + EXIT + AFTER;
+export const totalLength = (seconds, { pace = 'normal', exit = true } = {}) =>
+	BEFORE + (PACES[pace] ?? 1) * (ENTER + (exit ? EXIT : 0)) + seconds * 1000 + AFTER;
 
 /**
  * @param {string} motion one of MOTION_NAMES
  * @param {number} time in ms
  * @param {number} seconds
  * @param {number} partCount
+ * @param {Timing} [timing]
  */
-export const poseAt = (motion, time, seconds, partCount) => {
+export const poseAt = (motion, time, seconds, partCount, { pace = 'normal', exit = true } = {}) => {
+	const k = PACES[pace] ?? 1;
 	const t = time - BEFORE;
-	const enter = clamp(t / ENTER);
-	const exit = clamp((t - ENTER - seconds * 1000) / EXIT);
+	const enter = clamp(t / (ENTER * k));
+	const leave = exit ? clamp((t - ENTER * k - seconds * 1000) / (EXIT * k)) : 0;
 	return {
 		stretch: 0,
-		...(MOTIONS[motion] ?? MOTIONS.bounce)(enter, exit),
+		...(MOTIONS[motion] ?? MOTIONS.bounce)(enter, leave),
 		// 0 hidden, 1 in place: logo, title, then figures
 		parts: Array.from({ length: partCount }, (_, i) =>
-			easeOut(clamp((t - ENTER * 0.5 - i * PART_DELAY) / PART_LENGTH))
+			easeOut(clamp((t - k * (ENTER * 0.5 + i * PART_DELAY)) / (PART_LENGTH * k)))
 		)
 	};
 };

@@ -8,6 +8,7 @@
 	import { _ } from 'svelte-i18n';
 	import Fit from './Fit.svelte';
 	import { fade } from 'svelte/transition';
+	import { tintOf } from '$lib/tint';
 
 	/** @type {any} */
 	export let data;
@@ -24,12 +25,30 @@
 
 	let stageWidth = 640;
 
+	// The tinted theme takes its colour from the main picture the card shows.
+	$: tintSource =
+		config.style === 'channel'
+			? (config.displayBanner && data?.banner) || data?.channelLogo
+			: ['likes', 'subscribe'].includes(config.style)
+				? data?.channelLogo
+				: config.style === 'comment'
+					? data?.comment?.avatar || '/demo/viewer.svg'
+					: data?.thumbnail;
+
+	/** @type {string | null} */
+	let tint = null;
+	$: if (tintSource) {
+		const source = tintSource;
+		// A slower answer for a picture shown before must not win.
+		tintOf(source).then((colour) => source === tintSource && (tint = colour));
+	}
+
 	$: isButton = ['likes', 'subscribe'].includes(config.style);
 	$: scene = isButton ? undefined : scenes[config.scene];
 	$: fit = scene ? Math.min(1, (stageWidth - 32) / scene[0], 520 / scene[1]) : 1;
 </script>
 
-<div class="ambient">
+<div class="ambient" style={tint ? `--tint: ${tint}` : ''}>
 	{#key data?.thumbnail}
 		{#if data?.thumbnail}
 			<div
@@ -121,6 +140,13 @@
 		filter: blur(56px) saturate(1.4);
 		opacity: 0.5;
 		pointer-events: none;
+	}
+
+	/* the "tinted" theme: dark, in the colour of the thumbnail */
+	.ambient :global(.tinted) {
+		/* the channel card rings its logo with this colour */
+		--card: var(--tint, #0f0f0f) !important;
+		background-color: var(--tint, #0f0f0f) !important;
 	}
 
 	.stage {

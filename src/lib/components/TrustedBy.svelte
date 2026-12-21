@@ -1,5 +1,6 @@
 <script>
 	import { _ } from 'svelte-i18n';
+	import { tintFromImage } from '$lib/tint';
 	import { findVideoId, formatDuration } from '$lib/video';
 
 	/**
@@ -42,25 +43,8 @@
 	 */
 	const tint = (image) => {
 		const read = () => {
-			const pen = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
-			if (!pen) return;
-			pen.drawImage(image, 0, 0, 1, 1); // the browser averages the whole picture
-			const [r, g, b] = pen.getImageData(0, 0, 1, 1).data;
-			const max = Math.max(r, g, b);
-			const min = Math.min(r, g, b);
-			const hue =
-				max === min
-					? 0
-					: max === r
-						? (((g - b) / (max - min)) * 60 + 360) % 360
-						: max === g
-							? ((b - r) / (max - min)) * 60 + 120
-							: ((r - g) / (max - min)) * 60 + 240;
-			// Dark and muted whatever the picture, so that white text stays readable on it.
-			const saturation = max === min ? 0 : 42;
-			image
-				.closest('li')
-				?.style.setProperty('--tint', `hsl(${Math.round(hue)} ${saturation}% 18%)`);
+			const colour = tintFromImage(image);
+			if (colour) image.closest('li')?.style.setProperty('--tint', colour);
 		};
 		if (image.complete) read();
 		else image.addEventListener('load', read, { once: true });

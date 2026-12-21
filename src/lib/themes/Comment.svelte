@@ -1,6 +1,7 @@
 <script>
 	import { afterUpdate } from 'svelte';
 	import { _, locale } from 'svelte-i18n';
+	import { avatarFor, initialColour, nameFor } from '$lib/anon';
 	import { demoComment } from '$lib/demo';
 	import Fit from '$lib/components/Fit.svelte';
 
@@ -16,7 +17,28 @@
 	/** @type {boolean} */
 	export let loading;
 
-	$: comment = data?.comment ?? demoComment($_, $locale ?? 'en');
+	$: original = data?.comment ?? demoComment($_, $locale ?? 'en');
+
+	// Anonymised: a made-up name and a drawn face instead of the viewer's.
+	let anonymousAvatar = '';
+	$: if (config.anonymize) {
+		const wanted = `${config.anonStyle} ${config.anonSeed}`;
+		anonymousAvatar = '';
+		avatarFor(config.anonSeed, config.anonStyle).then(
+			(avatar) =>
+				wanted === `${config.anonStyle} ${config.anonSeed}` && (anonymousAvatar = avatar ?? '')
+		);
+	}
+	$: comment = config.anonymize
+		? {
+				...original,
+				author: config.anonName || nameFor(config.anonSeed),
+				avatar: anonymousAvatar
+			}
+		: original;
+
+	// The passage to highlight, wherever it appears, whatever its case.
+	$: pieces = splitOn(comment.text, (config.highlight ?? '').trim());
 
 	/** Room for the preview, in px. */
 	export let room = 640;
@@ -44,6 +66,26 @@
 		(length < 90 ? 1.3 : length < 240 ? 1.1 : 0.95) *
 		(format === 'banner' ? 1.25 : format === 'wide' ? 1.15 : 1);
 
+	/**
+	 * @param {string} text
+	 * @param {string} passage
+	 * @returns {{ text: string, marked: boolean }[]}
+	 */
+	const splitOn = (text, passage) => {
+		if (!passage) return [{ text, marked: false }];
+		const pieces = [];
+		const lower = text.toLowerCase();
+		const needle = passage.toLowerCase();
+		let from = 0;
+		for (let at = lower.indexOf(needle); at !== -1; at = lower.indexOf(needle, from)) {
+			if (at > from) pieces.push({ text: text.slice(from, at), marked: false });
+			pieces.push({ text: text.slice(at, at + needle.length), marked: true });
+			from = at + needle.length;
+		}
+		if (from < text.length) pieces.push({ text: text.slice(from), marked: false });
+		return pieces;
+	};
+
 	afterUpdate(() => {
 		truncated = !!config.maxLines && paragraph.scrollHeight > paragraph.clientHeight + 1;
 	});
@@ -51,24 +93,35 @@
 
 <Fit {room} {scene}>
 	<div
-		class="comment-card {config.theme}"
+		class="comment-card {config.theme === 'tinted' ? 'dark tinted' : config.theme}"
 		class:loading
-		style="max-width: {maxWidth}px; --rounding: {config.advanced
-			? Math.max(0, config.rounding)
-			: 1}; --text-size: {(config.advanced ? config.textSize : 1) *
-			textSize}; --spacing: {config.advanced ? config.spacing : 1};"
+		style="max-width: {maxWidth}px; --rounding: {Math.max(
+			0,
+			config.rounding
+		)}; --text-size: {config.textSize * textSize}; --spacing: {config.spacing};"
 	>
 		{#if hasAuthor}
 			{#if comment.avatar}
 				<img data-part src={comment.avatar} alt="" />
 			{:else}
-				<span data-part class="initial"
+				<span
+					data-part
+					class="initial"
+					style={config.anonymize ? `background: ${initialColour(config.anonSeed)}` : ''}
 					>{comment.author.replace('@', '').charAt(0).toUpperCase()}</span
 				>
 			{/if}
 		{/if}
 
 		<div class="body">
+			{#if config.pinned}
+				<div data-part class="pinned">
+					<svg viewBox="0 0 24 24" aria-hidden="true"
+						><path d="M16 12V4h1V2H7v2h1v8l-2 2v2h5.2v6h1.6v-6H18v-2l-2-2z" /></svg
+					>
+					{$_('cards.pinned_by', { values: { name: data?.handle || data?.channel || '' } })}
+				</div>
+			{/if}
 			{#if hasAuthor}
 				<div data-part class="author">
 					<strong>{comment.author}</strong>
@@ -82,7 +135,8 @@
 				class:clamped={config.maxLines}
 				style="-webkit-line-clamp: {config.maxLines || 'none'}"
 			>
-				{comment.text}
+				{#each pieces as piece}{#if piece.marked}<mark>{piece.text}</mark
+						>{:else}{piece.text}{/if}{/each}
 			</p>
 			{#if truncated}<div data-part class="more">{$_('cards.read_more')}</div>{/if}
 
@@ -91,6 +145,23 @@
 					<svg viewBox="0 0 24 24" aria-hidden="true"><path d={thumb} /></svg>
 					{#if comment.likes !== '0'}<span>{comment.likes}</span>{/if}
 					<svg class="down" viewBox="0 0 24 24" aria-hidden="true"><path d={thumb} /></svg>
+					{#if config.creatorHeart}
+						<!-- the creator's face with a small red heart, as YouTube shows it -->
+						<span class="heart">
+							{#if data?.channelLogo}<img src={data.channelLogo} alt="" />{/if}
+							<svg viewBox="0 0 24 24" aria-hidden="true"
+								><path
+									d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54z"
+								/></svg
+							>
+						</span>
+					{/if}
+				</div>
+			{/if}
+			{#if config.replies > 0}
+				<div data-part class="replies">
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5z" /></svg>
+					{$_('cards.replies', { values: { count: config.replies } })}
 				</div>
 			{/if}
 		</div>
@@ -183,6 +254,77 @@
 		font-size: calc(0.9rem * var(--text-size, 1));
 		font-weight: 500;
 		color: var(--muted);
+	}
+
+	.pinned {
+		display: flex;
+		align-items: center;
+		gap: 0.3rem;
+		margin-bottom: 0.35rem;
+		font-size: 0.78rem;
+		color: var(--muted);
+
+		svg {
+			width: 14px;
+			height: 14px;
+			fill: currentColor;
+		}
+	}
+
+	mark {
+		padding: 0 0.15em;
+		border-radius: 0.2em;
+		background: #ffe066;
+		color: #0f0f0f;
+		box-decoration-break: clone;
+		-webkit-box-decoration-break: clone;
+	}
+
+	/* inside .likes, whose own svg rule would make it grey */
+	.likes .heart {
+		position: relative;
+		display: inline-flex;
+		margin-left: 0.6rem;
+
+		img {
+			width: 22px;
+			height: 22px;
+			border-radius: 50%;
+		}
+
+		svg {
+			width: 18px;
+			height: 18px;
+			fill: #ff0033;
+		}
+
+		img + svg {
+			position: absolute;
+			right: -6px;
+			bottom: -4px;
+			width: 13px;
+			height: 13px;
+		}
+	}
+
+	.replies {
+		display: flex;
+		align-items: center;
+		gap: 0.25rem;
+		margin-top: 0.5rem;
+		font-size: 0.85rem;
+		font-weight: 600;
+		color: #065fd4;
+
+		svg {
+			width: 20px;
+			height: 20px;
+			fill: currentColor;
+		}
+	}
+
+	.dark .replies {
+		color: #3ea6ff;
 	}
 
 	.likes {
