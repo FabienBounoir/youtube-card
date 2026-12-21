@@ -72,8 +72,28 @@
 		{ key: 'spacing', label: 'spacing', min: 0, max: 2 }
 	];
 
-	const celebrate = (/** @type {string} */ message) => {
+	/**
+	 * @param {'download' | 'copy' | 'video'} kind
+	 * @param {string} message
+	 */
+	const celebrate = (kind, message) => {
 		if (!askForCoffee(message)) snacks.success(message);
+
+		// Statistics: what was made, nothing about who made it. They must never get in the way.
+		fetch('/_api/export', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			keepalive: true,
+			body: JSON.stringify({
+				action: kind,
+				style: config.style,
+				url: config.url,
+				title: data.title,
+				channel: data.channel,
+				scene: isButton ? null : config.scene,
+				motion: kind === 'video' && !isButton ? config.motion : null
+			})
+		}).catch(() => {});
 	};
 
 	const renderImage = async () => {
@@ -122,7 +142,7 @@
 						onProgress
 					);
 			saveFile(video, `ytb-${data.channel}-${config.style}.mp4`);
-			celebrate($_('configuration.video_downloaded'));
+			celebrate('video', $_('configuration.video_downloaded'));
 		} catch (error) {
 			console.error(error);
 			snacks.error($_('configuration.video_error'));
@@ -151,7 +171,7 @@
 		action = 'download';
 		try {
 			saveFile(await renderImage(), `ytb-${data.channel}-${config.customTitle || data.title}.png`);
-			celebrate($_('configuration.downloaded'));
+			celebrate('download', $_('configuration.downloaded'));
 		} catch (error) {
 			console.error(error);
 			snacks.error($_('configuration.export_error'));
@@ -164,7 +184,7 @@
 		try {
 			// Safari only allows the copy if the promise is handed over during the click.
 			await navigator.clipboard.write([new ClipboardItem({ 'image/png': renderImage() })]);
-			celebrate($_('configuration.copied'));
+			celebrate('copy', $_('configuration.copied'));
 		} catch (error) {
 			console.error(error);
 			snacks.error($_('configuration.copy_error'));

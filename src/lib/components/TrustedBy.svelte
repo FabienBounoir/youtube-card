@@ -9,32 +9,62 @@
 	 */
 	const examples = [
 		{
-			url: 'https://www.youtube.com/watch?v=jNQXAC9IVRw',
-			start: 4,
-			title: 'Titre de la vidéo',
-			channel: 'Créateur 1',
-			image: '/testimonials/example.png',
-			placeholder: true
+			url: 'https://www.youtube.com/watch?v=0qUswWufvw4',
+			start: 430,
+			title: 'MÉGANE 3 RS GENDARMERIE : L’ANTI GO FAST 💨',
+			channel: 'Hit the Rupteur',
+			image: '/testimonials/hittherupteur.jpg',
+			logo: '/testimonials/hittherupteur-logo.jpg'
 		},
 		{
-			url: 'https://www.youtube.com/watch?v=jNQXAC9IVRw',
-			start: 8,
-			title: 'Titre de la vidéo',
-			channel: 'Créateur 2',
-			image: '/testimonials/example.png',
-			placeholder: true
+			url: 'https://www.youtube.com/watch?v=SD4slXmeeC4',
+			start: 503,
+			title: 'J’ai aidé Decathlon à tromper ses clients (Enquête sur les Mulliez)',
+			channel: 'Basti Ui',
+			image: '/testimonials/bastiui.jpg',
+			logo: '/testimonials/bastiui-logo.jpg'
 		},
 		{
-			url: 'https://www.youtube.com/watch?v=jNQXAC9IVRw',
-			start: 12,
-			title: 'Titre de la vidéo',
-			channel: 'Créateur 3',
-			image: '/testimonials/example.png',
-			placeholder: true
+			url: 'https://www.youtube.com/watch?v=p2XdFfh9_nw',
+			start: 1701,
+			title: 'Rouler SANS liquide de REFROIDISSEMENT : Ça fait quoi ?',
+			channel: 'Sylvain Lyve',
+			image: '/testimonials/sylvainlyve.jpg',
+			logo: '/testimonials/sylvainlyve-logo.jpg'
 		}
 	];
 
 	const visible = examples.filter((item) => import.meta.env.DEV || !item.placeholder);
+
+	/**
+	 * YouTube's hover: the whole item sits on a dark tint of its thumbnail.
+	 * @param {HTMLImageElement} image
+	 */
+	const tint = (image) => {
+		const read = () => {
+			const pen = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+			if (!pen) return;
+			pen.drawImage(image, 0, 0, 1, 1); // the browser averages the whole picture
+			const [r, g, b] = pen.getImageData(0, 0, 1, 1).data;
+			const max = Math.max(r, g, b);
+			const min = Math.min(r, g, b);
+			const hue =
+				max === min
+					? 0
+					: max === r
+						? (((g - b) / (max - min)) * 60 + 360) % 360
+						: max === g
+							? ((b - r) / (max - min)) * 60 + 120
+							: ((r - g) / (max - min)) * 60 + 240;
+			// Dark and muted whatever the picture, so that white text stays readable on it.
+			const saturation = max === min ? 0 : 42;
+			image
+				.closest('li')
+				?.style.setProperty('--tint', `hsl(${Math.round(hue)} ${saturation}% 18%)`);
+		};
+		if (image.complete) read();
+		else image.addEventListener('load', read, { once: true });
+	};
 
 	/** @type {HTMLDialogElement} */
 	let dialog;
@@ -61,7 +91,7 @@
 						aria-label={$_('examples.play', { values: { title: item.title } })}
 						on:click={() => play(item)}
 					>
-						<img src={item.image} alt="" loading="lazy" />
+						<img use:tint src={item.image} alt="" loading="lazy" />
 						<span>▶ {formatDuration(item.start)}</span>
 					</button>
 
@@ -132,6 +162,32 @@
 		grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
 		gap: 1.5rem;
 		list-style: none;
+	}
+
+	li {
+		position: relative;
+		isolation: isolate;
+	}
+
+	li::before {
+		content: '';
+		position: absolute;
+		z-index: -1;
+		inset: -10px -10px -12px;
+		border-radius: 1.1rem;
+		background: var(--tint, var(--raised));
+		opacity: 0;
+		transition: opacity 150ms;
+	}
+
+	li:focus-within::before {
+		opacity: 1;
+	}
+
+	@media (hover: hover) {
+		li:hover::before {
+			opacity: 1;
+		}
 	}
 
 	.screen {
