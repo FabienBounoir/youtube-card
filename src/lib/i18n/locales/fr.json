@@ -109,7 +109,17 @@
         "button_red": "Rouge",
         "button_black": "Noir",
         "anon_style": "Avatar",
-        "anon_initial": "Initiale, comme sur YouTube"
+        "anon_initial": "Initiale, comme sur YouTube",
+        "layout": "Présentation",
+        "layout_card": "Carte",
+        "layout_page": "Page YouTube",
+        "verified": "Badge vérifié",
+        "written": "Commentaire à écrire",
+        "typing_speed": "Vitesse de frappe",
+        "layout_search": "Recherche",
+        "layout_rain": "Pluie",
+        "combo": "Enchaîner avec S’abonner et la cloche",
+        "rain": "Un commentaire par ligne, 8 au plus"
     },
     "cards": {
         "live": "EN DIRECT",
@@ -137,7 +147,21 @@
         "swap_back": "Remettre la miniature",
         "swap_hint": "La miniature est verte dans l’image, et bleue dans le MP4 pour la distinguer du fond.",
         "pinned_by": "Épinglé par {name}",
-        "replies": "{count, plural, one {# réponse} other {# réponses}}"
+        "replies": "{count, plural, one {# réponse} other {# réponses}}",
+        "tab_home": "Accueil",
+        "tab_videos": "Vidéos",
+        "tab_shorts": "Shorts",
+        "tab_playlists": "Playlists",
+        "comments": "Commentaires",
+        "cancel": "Annuler",
+        "add_comment": "Ajouter un commentaire",
+        "comment_placeholder": "Ajoutez un commentaire…",
+        "you": "@vous",
+        "just_now": "à l’instant",
+        "example_call": "Oui, on veut la partie 2 !",
+        "page_hint": "Dans l’onglet Animation, clique sur « Voir » pour jouer la scène, puis télécharge-la en MP4.",
+        "search": "Rechercher",
+        "example_rain": "Enfin quelqu’un qui explique bien !\nJ’attendais cette vidéo depuis des mois 🙌\nMerci, ça m’a fait gagner un temps fou\nOn veut la partie 2 !\nMeilleure chaîne de YouTube 🔥\nJe m’abonne direct"
     },
     "examples": {
         "title": "Vu dans leurs vidéos",

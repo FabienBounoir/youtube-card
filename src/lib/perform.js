@@ -1,4 +1,5 @@
 import { tick } from 'svelte';
+import { keystrokes } from './timeline.js';
 
 // The white glove that points at links, as on a Mac.
 export const CURSOR = {
@@ -25,14 +26,33 @@ const reach = (t) => t ** 3 * (10 - 15 * t + 6 * t ** 2);
  * Plays the scene of a like or subscribe card: the hand comes in, clicks the button, then the
  * one that shows up after it (the bell), and leaves. The preview and the video both run it, each
  * with its own clock.
+ * A button with a data-text is a field: once clicked, that text is typed in it, one "type" event per
+ * key, whose detail is the text so far.
  * @param {HTMLElement} frame
  * @param {(cursor: Cursor) => Promise<number>} nextFrame shows one frame and returns the time, in ms
  * @param {() => void} [onClick]
  * @param {'bottom-right' | 'bottom-left' | 'top'} [side] where the hand comes from and goes back to
+ * @param {string} [pace] of the typing, one of PACES
  */
-export const perform = async (frame, nextFrame, onClick = () => {}, side = 'bottom-right') => {
-	const buttons = () => /** @type {HTMLButtonElement[]} */ ([...frame.querySelectorAll('button')]);
-	if (buttons()[0].getAttribute('aria-pressed') === 'true') buttons()[0].click();
+export const perform = async (
+	frame,
+	nextFrame,
+	onClick = () => {},
+	side = 'bottom-right',
+	pace = 'normal'
+) => {
+	/** @type {WeakSet<HTMLButtonElement>} */
+	const clicked = new WeakSet();
+	// In the order of the document, unless a data-step says otherwise.
+	const buttons = () =>
+		/** @type {HTMLButtonElement[]} */ ([...frame.querySelectorAll('button')]).sort(
+			(a, b) => Number(a.dataset.step ?? 0) - Number(b.dataset.step ?? 0)
+		);
+	const page = /** @type {HTMLElement | null} */ (frame.querySelector('.page'));
+	if (page) {
+		page.dispatchEvent(new CustomEvent('restart'));
+		await tick();
+	} else if (buttons()[0].getAttribute('aria-pressed') === 'true') buttons()[0].click();
 	await tick();
 
 	// Out of the video, and out of the preview too, whose stage is taller than the frame.
@@ -54,7 +74,7 @@ export const perform = async (frame, nextFrame, onClick = () => {}, side = 'bott
 		// Never perfectly still.
 		const x = to.x + 1.3 * Math.sin(time / 540) + 0.5 * Math.sin(time / 190);
 		const y = to.y + 1.1 * Math.sin(time / 430 + 1) + press * 2;
-		if (pushed) pushed.style.scale = String(1 - 0.06 * press);
+		if (pushed && pushed.dataset.text === undefined) pushed.style.scale = String(1 - 0.06 * press);
 		time = await nextFrame({ x, y, tilt, press });
 
 		// Both follow with a little delay, whatever the number of frames per second.
@@ -97,17 +117,30 @@ export const perform = async (frame, nextFrame, onClick = () => {}, side = 'bott
 		at = to;
 	};
 
+	// Nothing to click: the page plays by itself.
+	if (page?.dataset.length) {
+		onClick();
+		await wait(Number(page.dataset.length));
+		page.dispatchEvent(new CustomEvent('rest'));
+		return;
+	}
+
 	await wait(200);
-	for (let i = 0; i < buttons().length; i++) {
-		const button = buttons()[i];
+	// Each click can bring new buttons, or a whole new page.
+	for (let first = true; ; first = false) {
+		const button = buttons().find((button) => !clicked.has(button));
+		if (!button) break;
+		clicked.add(button);
 		const box = button.getBoundingClientRect();
 		const origin = frame.getBoundingClientRect();
+		// the preview of a page is scaled to the room there is
+		const zoom = origin.width / frame.offsetWidth;
 		// A little off centre, not to hide what the button says.
 		const target = {
-			x: box.left - origin.left + box.width * 0.62,
-			y: box.top - origin.top + box.height * 0.62
+			x: (box.left - origin.left + box.width * 0.62) / zoom,
+			y: (box.top - origin.top + box.height * 0.62) / zoom
 		};
-		if (i) await move(target, 620, { bend: 0.22, pace: 0.8, overshoot: 3 });
+		if (!first) await move(target, 620, { bend: 0.22, pace: 0.8, overshoot: 3 });
 		else await move(target, 1050, { bend: -0.16, pace: 0.72, overshoot: 9 });
 		await wait(130);
 
@@ -118,6 +151,22 @@ export const perform = async (frame, nextFrame, onClick = () => {}, side = 'bott
 		button.click();
 		await tick();
 		onClick();
+		if (button.dataset.text !== undefined) {
+			const type = async (/** @type {string} */ detail) => {
+				button.dispatchEvent(new CustomEvent('type', { detail }));
+				await tick();
+				onClick();
+			};
+			await type('');
+			// out of the way, not to hide what is typed
+			await move({ x: at.x + 40, y: at.y + 95 }, 550, { bend: 0.15, pace: 0.9, overshoot: 0 });
+			for (const { text, delay } of keystrokes(button.dataset.text, pace)) {
+				await type(text);
+				await wait(delay);
+			}
+			await wait(300);
+			continue;
+		}
 		// The burst, then the bell that slides in: see Burst.svelte and Subscribe.svelte.
 		await wait(1000);
 	}
@@ -129,13 +178,14 @@ export const perform = async (frame, nextFrame, onClick = () => {}, side = 'bott
  * @param {HTMLElement} frame
  * @param {boolean} showCursor
  * @param {'bottom-right' | 'bottom-left' | 'top'} [side]
+ * @param {string} [pace] of the typing
  */
-export const previewPerformance = async (frame, showCursor, side) => {
+export const previewPerformance = async (frame, showCursor, side, pace) => {
 	const pointer = document.createElement('div');
 	pointer.className = 'pointer';
 	pointer.setAttribute('aria-hidden', 'true');
-	pointer.style.cssText = `position: absolute; left: 0; top: 0; pointer-events: none; transform-origin: 0 0; width: ${CURSOR.size}px; height: ${CURSOR.size}px`;
-	pointer.innerHTML = `<svg viewBox="${CURSOR.tip.x} ${CURSOR.tip.y} ${CURSOR.box} ${CURSOR.box}" width="100%" height="100%" overflow="visible" style="display: block" fill="none" stroke="#000" stroke-width="${CURSOR.stroke}" stroke-linejoin="round" stroke-linecap="round"><path d="${CURSOR.hand}" fill="#fff"/><path d="${CURSOR.fingers}"/></svg>`;
+	pointer.style.cssText = `position: absolute; z-index: 1; left: 0; top: 0; pointer-events: none; transform-origin: 0 0; width: ${CURSOR.size}px; height: ${CURSOR.size}px`;
+	pointer.innerHTML = `<svg viewBox="${CURSOR.tip.x} ${CURSOR.tip.y} ${CURSOR.box} ${CURSOR.box}" width="100%" height="100%" overflow="visible" style="display: block" fill="none" stroke="#000" stroke-width="${CURSOR.stroke}" stroke-linejoin="round" stroke-linecap="round"><path fill="#fff" d="${CURSOR.hand}"/><path d="${CURSOR.fingers}"/></svg>`;
 	if (showCursor) frame.append(pointer);
 
 	const start = performance.now();
@@ -149,7 +199,8 @@ export const previewPerformance = async (frame, showCursor, side) => {
 				return now - start;
 			},
 			undefined,
-			side
+			side,
+			pace
 		);
 	} finally {
 		pointer.remove();

@@ -5,10 +5,12 @@
 	import Comment from '../themes/Comment.svelte';
 	import Likes from '../themes/Likes.svelte';
 	import Subscribe from '../themes/Subscribe.svelte';
+	import Page from '../themes/Page.svelte';
 	import { _ } from 'svelte-i18n';
 	import Fit from './Fit.svelte';
 	import { fade } from 'svelte/transition';
 	import { tintOf } from '$lib/tint';
+	import { layoutOf, pageSize } from '$lib/video';
 
 	/** @type {any} */
 	export let data;
@@ -25,13 +27,17 @@
 
 	let stageWidth = 640;
 
+	$: layout = layoutOf(config);
+	$: isPage = layout !== 'card';
+	$: isButton = ['likes', 'subscribe'].includes(config.style);
+
 	// The tinted theme takes its colour from the main picture the card shows.
 	$: tintSource =
-		config.style === 'channel'
+		config.style === 'channel' || (isPage && config.style === 'subscribe')
 			? (config.displayBanner && data?.banner) || data?.channelLogo
-			: ['likes', 'subscribe'].includes(config.style)
+			: isButton && !isPage
 				? data?.channelLogo
-				: config.style === 'comment'
+				: config.style === 'comment' && !isPage
 					? data?.comment?.avatar || '/demo/viewer.svg'
 					: data?.thumbnail;
 
@@ -43,9 +49,11 @@
 		tintOf(source).then((colour) => source === tintSource && (tint = colour));
 	}
 
-	$: isButton = ['likes', 'subscribe'].includes(config.style);
-	$: scene = isButton ? undefined : scenes[config.scene];
+	$: scene = isButton || isPage ? undefined : scenes[config.scene];
 	$: fit = scene ? Math.min(1, (stageWidth - 32) / scene[0], 520 / scene[1]) : 1;
+	// it is the whole picture, so it takes the whole stage
+	$: [pageWidth, pageHeight] = pageSize(config);
+	$: pageFit = Math.min((stageWidth - 32) / pageWidth, 640 / pageHeight);
 </script>
 
 <div class="ambient" style={tint ? `--tint: ${tint}` : ''}>
@@ -59,9 +67,23 @@
 		{/if}
 	{/key}
 
-	<div class="stage" class:green-screen={isButton} bind:clientWidth={stageWidth}>
+	<div
+		class="stage"
+		class:green-screen={(isButton && !isPage) || layout === 'rain'}
+		bind:clientWidth={stageWidth}
+	>
 		{#if data}
-			{#if scene}
+			{#if isPage}
+				<div class="fit" style="width: {pageWidth * pageFit}px; height: {pageHeight * pageFit}px">
+					<div style="transform: scale({pageFit}); transform-origin: 0 0">
+						<div class="frame page-frame" style="width: {pageWidth}px; height: {pageHeight}px">
+							{#key `${config.style} ${layout} ${pageWidth}`}
+								<Page {data} {config} {loading} />
+							{/key}
+						</div>
+					</div>
+				</div>
+			{:else if scene}
 				<div class="fit" style="width: {scene[0] * fit}px; height: {scene[1] * fit}px">
 					<div style="transform: scale({fit}); transform-origin: 0 0">
 						<div class="scene" style="width: {scene[0]}px; height: {scene[1]}px">
@@ -112,7 +134,9 @@
 	</div>
 </div>
 <p>
-	{#if isButton}
+	{#if isPage}
+		{$_('cards.page_hint')}
+	{:else if isButton}
 		{$_('cards.green_screen_info')}
 	{:else if config.style === 'comment'}
 		{#if !data?.comment}{$_('cards.comment_example')}{/if}
@@ -187,6 +211,11 @@
 		:global(.subscribe-card) {
 			box-shadow: none;
 		}
+	}
+
+	/* the cursor leaves the picture, as it does in the video */
+	.page-frame {
+		overflow: hidden;
 	}
 
 	.scene {

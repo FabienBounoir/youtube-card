@@ -1,6 +1,7 @@
 <script>
 	import { _ } from 'svelte-i18n';
 	import Burst from '$lib/components/Burst.svelte';
+	import { BELL, PLAY } from '$lib/icons';
 
 	/** @type {any} */
 	export let data;
@@ -15,9 +16,6 @@
 
 	// Channels can hide their subscriber count: show nothing rather than a made-up number.
 	$: hasSubscribers = config.displayMeta && data?.subscribers && data.subscribers !== '0';
-
-	const play =
-		'M5 5h14a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3zM10 8.5v7l6-3.5z';
 
 	let isSubscribed = false;
 	let showNotifications = false;
@@ -80,7 +78,7 @@
 				{#key subscriptions}
 					{#if isSubscribed && config.burst !== 'none'}
 						<Burst
-							icon={play}
+							icon={PLAY}
 							colors={['#ff0033', '#ffc800', '#ff0033', '#ff7a1a']}
 							soft={config.burst === 'soft'}
 						/>
@@ -103,10 +101,7 @@
 						<!-- A new icon is mounted on each click, which replays the ring. -->
 						{#key showNotifications}
 							<svg viewBox="0 0 24 24" width="20" height="20" class="bell-icon">
-								<path
-									d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.89 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"
-									fill="currentColor"
-								/>
+								<path d={BELL} fill="currentColor" />
 								{#if !showNotifications}
 									<path
 										d="M4 4l16 16"

@@ -69,3 +69,23 @@ export const formatDuration = (totalSeconds) => {
 	const minutes = Math.floor(s / 60) % 60;
 	return hours ? `${hours}:${pad(minutes)}:${pad(s % 60)}` : `${minutes}:${pad(s % 60)}`;
 };
+
+/**
+ * Beside the card, the scenes some styles have, which fill the picture: a page of YouTube, a search
+ * that finds the channel, a rain of comments.
+ * @type {Record<string, string[]>}
+ */
+export const LAYOUTS = {
+	subscribe: ['card', 'page', 'search'],
+	likes: ['card', 'page'],
+	comment: ['card', 'page', 'rain']
+};
+
+/** @param {any} config @returns {string} */
+export const layoutOf = ({ style, layout }) => (LAYOUTS[style]?.includes(layout) ? layout : 'card');
+
+/** @param {any} config */
+export const isPageLayout = (config) => layoutOf(config) !== 'card';
+
+/** Three times smaller than the video. @param {any} config @returns {[number, number]} */
+export const pageSize = (config) => (config.pageFormat === '9:16' ? [360, 640] : [640, 360]);

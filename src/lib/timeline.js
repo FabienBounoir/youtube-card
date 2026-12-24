@@ -101,3 +101,55 @@ export const poseAt = (motion, time, seconds, partCount, { pace = 'normal', exit
 		)
 	};
 };
+
+const LONGEST_TYPING = 7000; // ms: a long text is typed faster rather than for ever
+
+/**
+ * A text typed by hand: what the field shows after each key, and the time before the next one.
+ * Uneven, but always in the same way, so that the video is the preview.
+ * @param {string} text
+ * @param {string} [pace] one of PACES
+ * @returns {{ text: string, delay: number }[]}
+ */
+export const keystrokes = (text, pace = 'normal') => {
+	let typed = '';
+	// whole characters: an emoji or an accent must not show up in halves
+	const keys = [...new Intl.Segmenter().segment(text)].map(({ segment }, i) => {
+		typed += segment;
+		const pause = /[.,;:!?\n]/.test(segment) ? 150 : segment === ' ' ? 30 : 0;
+		return { text: typed, delay: 65 + 30 * Math.sin(i * 2.4) + pause };
+	});
+	const total = keys.reduce((sum, { delay }) => sum + delay, 0);
+	const k =
+		Math.min(1, LONGEST_TYPING / total) * (PACES[/** @type {keyof typeof PACES} */ (pace)] ?? 1);
+	return keys.map((key) => ({ ...key, delay: key.delay * k }));
+};
+
+const DROP_EVERY = 480; // ms between two comments that fall
+const FALL_LENGTH = 650; // like the animations of Page.svelte
+const LEAVE_EVERY = 70;
+const LEAVE_LENGTH = 450;
+
+/** The comments of a rain, one per line. @param {string} text */
+export const rainLines = (text) =>
+	text
+		.split('\n')
+		.map((line) => line.trim())
+		.filter(Boolean)
+		.slice(0, 8);
+
+/**
+ * When each comment of a rain falls and leaves, in ms, and how long it all lasts.
+ * @param {number} count
+ * @param {number} seconds they stay once they are all there
+ * @param {boolean} exit false leaves them on screen
+ */
+export const rainTiming = (count, seconds, exit) => {
+	const landed = BEFORE + (count - 1) * DROP_EVERY + FALL_LENGTH;
+	const end = landed + seconds * 1000;
+	return {
+		falls: Array.from({ length: count }, (_, i) => BEFORE + i * DROP_EVERY),
+		leaves: Array.from({ length: count }, (_, i) => (exit ? end + i * LEAVE_EVERY : 1e7)),
+		length: exit ? end + (count - 1) * LEAVE_EVERY + LEAVE_LENGTH + AFTER : end
+	};
+};

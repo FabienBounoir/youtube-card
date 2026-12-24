@@ -34,7 +34,7 @@ const STYLES = [
 	...['fill', 'fill-rule', 'stroke', 'stroke-width', 'stroke-linecap'],
 	...['transform', 'transform-origin', 'translate', 'rotate', 'scale'],
 	...['font-family', 'font-size', 'font-weight', 'font-style', 'line-height', 'letter-spacing'],
-	...['text-transform', 'text-align', 'white-space']
+	...['text-transform', 'text-align', 'white-space', 'overflow-wrap', 'filter', 'order']
 ];
 
 /**
@@ -119,16 +119,17 @@ export const cardOptions = (node, scale) => ({
 });
 
 /**
- * Writes the scene of a like or subscribe card to an MP4. Every frame is computed at its exact
+ * Writes the scene of a like or subscribe card, or of a whole page, to an MP4. Every frame is computed at its exact
  * time instead of filmed, so the result is smooth however slow the computer is.
  * This only sees CSS animations: one driven by JavaScript timers would run ahead.
  * @param {HTMLElement} frame
  * @param {boolean} showCursor
  * @param {'bottom-right' | 'bottom-left' | 'top'} side where the hand comes from
  * @param {(seconds: number) => void} onProgress seconds of video written so far
+ * @param {string} [pace] of the typing
  * @returns {Promise<Blob>}
  */
-export const recordAnimation = async (frame, showCursor, side, onProgress) => {
+export const recordAnimation = async (frame, showCursor, side, onProgress, pace) => {
 	const canvas = document.createElement('canvas');
 	canvas.width = frame.offsetWidth * SCALE;
 	canvas.height = frame.offsetHeight * SCALE;
@@ -214,7 +215,7 @@ export const recordAnimation = async (frame, showCursor, side, onProgress) => {
 	};
 
 	try {
-		await perform(frame, nextFrame, holdNewAnimations, side);
+		await perform(frame, nextFrame, holdNewAnimations, side, pace);
 		return await video.finish();
 	} catch (error) {
 		await video.cancel();

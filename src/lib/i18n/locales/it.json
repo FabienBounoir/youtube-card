@@ -109,7 +109,17 @@
         "button_red": "Rosso",
         "button_black": "Nero",
         "anon_style": "Avatar",
-        "anon_initial": "Iniziale, come su YouTube"
+        "anon_initial": "Iniziale, come su YouTube",
+        "layout": "Presentazione",
+        "layout_card": "Scheda",
+        "layout_page": "Pagina YouTube",
+        "verified": "Badge di verifica",
+        "written": "Commento da scrivere",
+        "typing_speed": "Velocità di scrittura",
+        "layout_search": "Ricerca",
+        "layout_rain": "Pioggia",
+        "combo": "Continua con Iscriviti e la campanella",
+        "rain": "Un commento per riga, massimo 8"
     },
     "cards": {
         "live": "IN DIRETTA",
@@ -137,7 +147,21 @@
         "swap_back": "Rimetti la miniatura",
         "swap_hint": "La miniatura è verde nell’immagine e blu nell’MP4, per distinguerla dallo sfondo.",
         "pinned_by": "Fissato da {name}",
-        "replies": "{count, plural, one {# risposta} other {# risposte}}"
+        "replies": "{count, plural, one {# risposta} other {# risposte}}",
+        "tab_home": "Home",
+        "tab_videos": "Video",
+        "tab_shorts": "Shorts",
+        "tab_playlists": "Playlist",
+        "comments": "Commenti",
+        "cancel": "Annulla",
+        "add_comment": "Commenta",
+        "comment_placeholder": "Aggiungi un commento…",
+        "you": "@tu",
+        "just_now": "adesso",
+        "example_call": "Sì, vogliamo la parte 2!",
+        "page_hint": "Nella scheda Animazione, fai clic su «Vedi» per vedere la scena, poi scaricala in MP4.",
+        "search": "Cerca",
+        "example_rain": "Finalmente qualcuno che spiega bene!\nAspettavo questo video da mesi 🙌\nGrazie, mi hai fatto risparmiare tantissimo tempo\nVogliamo la parte 2!\nIl miglior canale di YouTube 🔥\nMi iscrivo subito"
     },
     "examples": {
         "title": "Visto nei loro video",

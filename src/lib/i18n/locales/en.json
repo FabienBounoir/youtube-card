@@ -109,7 +109,17 @@
         "button_red": "Red",
         "button_black": "Black",
         "anon_style": "Avatar",
-        "anon_initial": "Initial, like YouTube"
+        "anon_initial": "Initial, like YouTube",
+        "layout": "Layout",
+        "layout_card": "Card",
+        "layout_page": "YouTube page",
+        "verified": "Verified badge",
+        "written": "Comment to write",
+        "typing_speed": "Typing speed",
+        "layout_search": "Search",
+        "layout_rain": "Rain",
+        "combo": "Then subscribe and ring the bell",
+        "rain": "One comment per line, up to 8"
     },
     "cards": {
         "live": "LIVE",
@@ -137,7 +147,21 @@
         "swap_back": "Put the thumbnail back",
         "swap_hint": "The thumbnail is green in the image, and blue in the MP4 so it stands apart from the background.",
         "pinned_by": "Pinned by {name}",
-        "replies": "{count, plural, one {# reply} other {# replies}}"
+        "replies": "{count, plural, one {# reply} other {# replies}}",
+        "tab_home": "Home",
+        "tab_videos": "Videos",
+        "tab_shorts": "Shorts",
+        "tab_playlists": "Playlists",
+        "comments": "Comments",
+        "cancel": "Cancel",
+        "add_comment": "Comment",
+        "comment_placeholder": "Add a comment…",
+        "you": "@you",
+        "just_now": "just now",
+        "example_call": "Yes, we want part 2!",
+        "page_hint": "In the Animation tab, click “Play” to play the scene, then download it as an MP4.",
+        "search": "Search",
+        "example_rain": "Finally, someone who explains it well!\nI’ve been waiting months for this video 🙌\nThanks, this saved me so much time\nWe want part 2!\nBest channel on YouTube 🔥\nSubscribed right away"
     },
     "examples": {
         "title": "Seen in their videos",

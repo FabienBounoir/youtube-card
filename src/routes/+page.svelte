@@ -13,7 +13,8 @@
 		encodeConfig,
 		findChannel,
 		findCommentId,
-		findVideoId
+		findVideoId,
+		isPageLayout
 	} from '$lib/video';
 
 	/** @type {any} */
@@ -25,6 +26,12 @@
 		style: 'computer',
 		theme: 'white',
 		scene: null,
+		layout: 'card', // see LAYOUTS
+		pageFormat: '16:9', // or '9:16'
+		combo: false, // after the like, subscribe and ring the bell
+		rain: '', // the comments that fall, one per line
+		written: '', // the comment typed on that page
+		verified: false, // YouTube's API does not tell
 		displayChannel: true,
 		displayChannelName: true,
 		commentFormat: 'wide',
@@ -102,6 +109,14 @@
 		}
 	};
 
+	/**
+	 * Whether a style shows the banner, which is not always loaded.
+	 * @param {string} style
+	 * @param {any} config
+	 */
+	const needsBanner = (style, config) =>
+		style === 'channel' || (style === 'subscribe' && isPageLayout({ ...config, style }));
+
 	/** @param {object} body */
 	const fetchInfo = async (body) => {
 		const response = await fetch(`/_api/info`, {
@@ -135,7 +150,10 @@
 		} else if (commentId) style = 'comment';
 		else if (channel) {
 			if (style !== 'subscribe') style = 'channel';
-		} else if (style === 'comment' || (style === 'channel' && data?.isChannel)) {
+		} else if (
+			(style === 'comment' && !isPageLayout(config)) ||
+			(style === 'channel' && data?.isChannel)
+		) {
 			// back from a link that had picked the style by itself
 			style = 'computer';
 		}
@@ -148,13 +166,15 @@
 				videoId,
 				commentId,
 				channel,
-				full: style === 'channel',
+				full: needsBanner(style, config),
 				popular: config.channelVideos === 'popular'
 			});
 			if (request !== lastRequest) return;
 
 			// A title typed for another video must not stay on this one.
 			if (findVideoId(config.url) !== videoId) config.customTitle = undefined;
+			// the page shows a comment to write, not the one of the link
+			if (commentId && !keepStyle) config.layout = 'card';
 			config.style = style;
 			config.url = link;
 			data = video;
@@ -176,11 +196,11 @@
 	 * @param {any} card
 	 * @param {boolean} busy
 	 * @param {string} videosKind latest or popular, for the channel card
+	 * @param {boolean} full with the banner and the videos
 	 * @param {boolean} heart the creator's heart on a comment shows the channel's logo
 	 */
-	const completeCard = async (style, card, busy, videosKind, heart) => {
+	const completeCard = async (style, card, busy, videosKind, full, heart) => {
 		if (busy || !card || !config.url) return;
-		const full = style === 'channel';
 		const needed = full
 			? !card.videos || (card.videosKind ?? 'latest') !== videosKind
 			: style === 'comment'
@@ -224,7 +244,14 @@
 	};
 
 	$: if (mounted)
-		completeCard(config.style, data, loading, config.channelVideos, !!config.creatorHeart);
+		completeCard(
+			config.style,
+			data,
+			loading,
+			config.channelVideos,
+			needsBanner(config.style, config),
+			!!config.creatorHeart
+		);
 
 	// The clipboard is only readable while the page has focus, so check when the user comes back.
 	const pasteFromClipboard = async () => {
