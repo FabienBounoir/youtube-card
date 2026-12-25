@@ -54,6 +54,7 @@
 			<button
 				class="likes-button"
 				class:active={isLiked}
+				data-sound="pop"
 				on:click={toggleLike}
 				type="button"
 				aria-pressed={isLiked}

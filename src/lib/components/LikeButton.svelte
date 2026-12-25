@@ -23,6 +23,7 @@
 			class="like"
 			class:round={!label}
 			class:liked
+			data-sound="pop"
 			aria-pressed={liked}
 			title={$_('cards.like')}
 			on:click={() => (liked = !liked)}

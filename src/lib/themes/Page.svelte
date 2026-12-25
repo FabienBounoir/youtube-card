@@ -1,15 +1,18 @@
 <script>
 	/**
 	 * A simplified YouTube page that fills the picture, wide or tall: a channel, a video, a Short, a
-	 * search, the comments to write in, or a rain of comments. perform.js clicks its buttons, so what
+	 * search, a count that climbs, the next video, the comments to write in, or a rain of comments. perform.js clicks its buttons, so what
 	 * is only there for show is not a button.
 	 */
 	import { _ } from 'svelte-i18n';
+	import Burst from '$lib/components/Burst.svelte';
 	import { initialColour, nameFor } from '$lib/anon';
 	import ChannelName from '$lib/components/ChannelName.svelte';
+	import Counter from '$lib/components/Counter.svelte';
 	import LikeButton from '$lib/components/LikeButton.svelte';
 	import SubscribeButton from '$lib/components/SubscribeButton.svelte';
-	import { THUMB_OUTLINE } from '$lib/icons';
+	import { countAt, countCues, countRange, countTiming } from '$lib/counter';
+	import { PLAY, THUMB_OUTLINE } from '$lib/icons';
 	import { rainLines, rainTiming } from '$lib/timeline';
 	import { layoutOf, pageSize } from '$lib/video';
 
@@ -25,10 +28,10 @@
 	$: [width, height] = pageSize(config);
 	$: tall = height > width;
 	$: layout = layoutOf(config);
-	/** @type {'search' | 'rain' | 'comment' | 'short' | 'subscribe' | 'likes'} */
+	/** @type {'search' | 'rain' | 'counter' | 'next' | 'comment' | 'short' | 'subscribe' | 'likes'} */
 	$: kind =
-		layout === 'search' || layout === 'rain'
-			? layout
+		layout !== 'page'
+			? /** @type {'search' | 'rain' | 'counter' | 'next'} */ (layout)
 			: tall && config.style !== 'comment'
 				? 'short'
 				: config.style;
@@ -68,6 +71,8 @@
 		step = 'home';
 		typed = null;
 		raining = true;
+		elapsed = 0;
+		opened = null;
 		run += 1;
 	};
 
@@ -81,9 +86,102 @@
 		if (field && writing) posted = true;
 	};
 
-	$: lines = rainLines(config.rain || $_('cards.example_rain'));
+	$: real =
+		config.rainSource === 'video' && data?.comments?.length
+			? /** @type {any[]} */ (data.comments)
+			: null;
+	// Texts written here never get a real person's name.
+	$: lines = real
+		? real.map(({ author, avatar, text }) => ({
+				text,
+				...(config.anonymize ? { name: nameFor(author), avatar: '' } : { name: author, avatar })
+			}))
+		: rainLines(config.rain || $_('cards.example_rain')).map((text, i) => ({
+				text,
+				name: nameFor(text + i),
+				avatar: ''
+			}));
 	$: timing = rainTiming(lines.length, config.seconds, config.exitScreen !== false);
 	$: columns = tall || lines.length < 4 ? 1 : 2;
+
+	/**
+	 * Draws the pile as large as it can be with every comment whole. Smaller also means wider lines,
+	 * so each size has to be tried.
+	 * @param {HTMLElement} pile
+	 * @param {any[]} _why it is measured again whenever one of these changes
+	 */
+	const fitPile = (pile, _why) => {
+		const measure = () => {
+			// room for the tilt of the cards
+			const room = { width: width - 36, height: height - 44 };
+			for (let size = 1.15; size > 0.3; size -= 0.05) {
+				pile.style.width = `${room.width / size}px`;
+				pile.style.transform = `translate(-50%, -50%) scale(${size})`;
+				pile.style.setProperty('--size', String(size));
+				if (pile.offsetHeight * size <= room.height) break;
+			}
+		};
+		measure();
+		// the text is not as wide before its font is there
+		document.fonts.ready.then(measure);
+		return { update: measure };
+	};
+
+	/** What a page that plays by itself tells perform.js: see there. */
+	$: score =
+		kind === 'rain'
+			? {
+					length: timing.length,
+					// when each one touches the pile: see the "fall" animation
+					cues: timing.falls.map((time) => ({ kind: 'drop', time: time + 357 }))
+				}
+			: kind === 'counter'
+				? {
+						length: countTiming(config.pace).length,
+						clock: countTiming(config.pace).end,
+						cues: countCues(config.pace)
+					}
+				: null;
+
+	/** @type {number | null} time in the scene of the count, null before it plays */
+	let elapsed = null;
+	$: range = countRange(config, data?.subscribers);
+	$: count = elapsed === null ? range.to : countAt(range, config.pace, elapsed);
+	$: wheels = String(Math.max(range.from, range.to)).length;
+	$: arrived = elapsed !== null && elapsed >= countTiming(config.pace).end;
+	// as large as the picture allows, separators included
+	$: countSize = Math.min(
+		92,
+		(width * 0.74) / (wheels * 0.58 + Math.floor((wheels - 1) / 3) * 0.28)
+	);
+
+	// The next video: the one chosen, or else the channel's latest.
+	$: others = (data?.videos ?? []).filter((/** @type {any} */ v) => v.title !== data?.title);
+	$: next = data?.next ?? others[0] ?? data;
+	$: suggested = [next, ...others.filter((/** @type {any} */ v) => v.title !== next?.title)].slice(
+		0,
+		tall ? 2 : 3
+	);
+
+	/** @type {{ x: number, y: number, scale: number } | null} where the video that opens was */
+	let opened = null;
+
+	/** @param {MouseEvent} event */
+	const open = (event) => {
+		const page = /** @type {HTMLElement} */ (
+			/** @type {HTMLElement} */ (event.currentTarget).closest('.page')
+		);
+		const from = /** @type {HTMLElement} */ (
+			/** @type {HTMLElement} */ (event.currentTarget).querySelector('img')
+		).getBoundingClientRect();
+		const whole = page.getBoundingClientRect();
+		const zoom = whole.width / width;
+		opened = {
+			x: (from.left - whole.left) / zoom,
+			y: (from.top - whole.top) / zoom,
+			scale: from.width / zoom / width
+		};
+	};
 </script>
 
 <div
@@ -95,8 +193,11 @@
 		0,
 		config.rounding
 	)}; --text-size: {config.textSize}"
-	data-length={kind === 'rain' ? timing.length : undefined}
+	data-length={score?.length}
+	data-clock={score && 'clock' in score ? score.clock : undefined}
+	data-cues={score ? JSON.stringify(score.cues) : undefined}
 	on:restart={restart}
+	on:clock={(event) => (elapsed = event.detail)}
 	on:rest={() => (raining = false)}
 >
 	{#key run}
@@ -141,6 +242,7 @@
 				<button
 					type="button"
 					class="go"
+					data-release
 					title={$_('cards.search')}
 					on:click={() => (step = writing && field ? 'results' : 'home')}
 				>
@@ -151,7 +253,7 @@
 			</div>
 			{#if step === 'results'}
 				<div class="results">
-					<button type="button" class="result" on:click={() => (step = 'channel')}>
+					<button type="button" class="result" data-release on:click={() => (step = 'channel')}>
 						<span class="side"><img class="logo" src={data?.channelLogo} alt="" /></span>
 						<span class="identity">
 							<span class="name"><ChannelName name={channel} verified={config.verified} /></span>
@@ -170,6 +272,79 @@
 						</div>
 					{/each}
 				</div>
+			{/if}
+		{:else if kind === 'counter'}
+			<div class="goal">
+				<img class="logo" src={data?.channelLogo} alt="" />
+				<div class="name"><ChannelName name={channel} verified={config.verified} /></div>
+				<div class="count" class:arrived style="font-size: {countSize}px">
+					<Counter value={count} {wheels} />
+					{#if arrived && config.burst !== 'none'}
+						<Burst
+							icon={PLAY}
+							colors={['#ff0033', '#ffc800', '#3ea6ff', '#ff7a1a']}
+							soft={config.burst === 'soft'}
+							reach={2}
+						/>
+					{/if}
+				</div>
+				<div class="meta">{$_('cards.subscribers_word')}</div>
+			</div>
+		{:else if kind === 'next'}
+			<div class="ending">
+				<div class="current">
+					<div class="player">
+						<img src={data?.thumbnail} alt="" />
+						<i class="played"></i>
+					</div>
+					<strong class="title">{config.customTitle || data?.title}</strong>
+					<div class="under">
+						<img class="logo" src={data?.channelLogo} alt="" />
+						<div class="identity">
+							<ChannelName name={channel} verified={config.verified} />
+							{#if subscribers}<div class="meta">{subscribers}</div>{/if}
+						</div>
+						<SubscribeButton {config} live={false} />
+					</div>
+				</div>
+				<div class="after">
+					<strong class="label">{$_('cards.up_next')}</strong>
+					{#each suggested as video, i}
+						<svelte:element
+							this={i ? 'div' : 'button'}
+							type={i ? undefined : 'button'}
+							role={i ? undefined : 'button'}
+							class="suggestion"
+							data-release={i ? undefined : ''}
+							data-sound={i ? undefined : 'whoosh'}
+							on:click={i ? undefined : open}
+						>
+							<span class="still">
+								<img src={video?.thumbnail} alt="" />
+								{#if video?.duration}<span class="duration">{video.duration}</span>{/if}
+							</span>
+							<span class="identity">
+								<span class="two">{video?.title}</span>
+								<span class="meta">{video?.channel ?? channel}</span>
+							</span>
+						</svelte:element>
+					{/each}
+				</div>
+			</div>
+			{#if opened}
+				<div class="screen"></div>
+				<img
+					class="opening"
+					src={next?.thumbnail}
+					alt=""
+					style="top: {tall ? 218 : 0}px; height: {(width * 9) /
+						16}px; --x: {opened.x}px; --y: {opened.y - (tall ? 218 : 0)}px; --scale: {opened.scale}"
+				/>
+				<div class="credits">
+					<strong>{next?.title}</strong>
+					<span>{next?.channel ?? channel}</span>
+				</div>
+				<i class="played start"></i>
 			{/if}
 		{:else if kind === 'short'}
 			<img class="behind" src={picture} alt="" />
@@ -239,7 +414,11 @@
 			</div>
 		{:else if kind === 'rain'}
 			<!-- The first one lands at the bottom, the others pile up on it. -->
-			<div class="pile" style="grid-template-columns: repeat({columns}, minmax(0, 1fr))">
+			<div
+				class="pile"
+				style:grid-template-columns="repeat({columns}, minmax(0, 1fr))"
+				use:fitPile={[lines, columns, width, config.textSize]}
+			>
 				{#each lines as line, i}
 					<div
 						class="drop"
@@ -247,12 +426,16 @@
 							i
 						]}ms; --leave: {timing.leaves[i]}ms"
 					>
-						<span class="initial" style="background: {initialColour(line + i)}"
-							>{nameFor(line + i).charAt(1)}</span
-						>
+						{#if line.avatar}
+							<img class="initial" src={line.avatar} alt="" />
+						{:else}
+							<span class="initial" style="background: {initialColour(line.name)}"
+								>{line.name.replace('@', '').charAt(0).toUpperCase()}</span
+							>
+						{/if}
 						<div class="identity">
-							<strong>{nameFor(line + i)}</strong>
-							<p>{line}</p>
+							<strong>{line.name}</strong>
+							<p>{line.text}</p>
 						</div>
 					</div>
 				{/each}
@@ -289,6 +472,8 @@
 						<button
 							type="button"
 							class="send"
+							data-release
+							data-sound="pop"
 							class:ready={writing && field}
 							aria-disabled={!(writing && field)}
 							on:click={post}>{$_('cards.add_comment')}</button
@@ -629,6 +814,219 @@
 		}
 	}
 
+	/* ---- the count */
+	.goal {
+		display: grid;
+		align-content: center;
+		justify-items: center;
+		gap: 6px;
+		height: 100%;
+
+		.logo {
+			width: 84px;
+			height: 84px;
+		}
+
+		.name {
+			max-width: 80%;
+			margin-top: 4px;
+			font-size: 1.5em;
+		}
+
+		.meta {
+			font-size: 1.5em;
+		}
+	}
+
+	.count {
+		position: relative;
+		isolation: isolate;
+		padding: 0 14px;
+
+		&.arrived {
+			animation: arrival 600ms ease-out;
+		}
+	}
+
+	/* ---- the end of a video, and the next one */
+	.ending {
+		display: flex;
+		gap: 18px;
+		padding: 26px 24px;
+		font-size: calc(12px * var(--text-size, 1));
+
+		.current {
+			flex: none;
+			width: 336px;
+		}
+
+		.player {
+			width: 336px;
+			height: 189px;
+
+			.played {
+				width: 97%;
+			}
+		}
+
+		.title {
+			display: block;
+			overflow: hidden;
+			margin: 10px 0 8px;
+			font-size: 1.3em;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+
+		.under {
+			display: flex;
+			align-items: center;
+			gap: 9px;
+		}
+
+		.logo {
+			width: 32px;
+			height: 32px;
+		}
+
+		.after {
+			display: grid;
+			flex: 1;
+			align-content: start;
+			gap: 12px;
+			min-width: 0;
+		}
+
+		.label {
+			font-size: 1.2em;
+		}
+
+		.tall & {
+			flex-direction: column;
+			gap: 16px;
+			padding: 0 0 16px;
+
+			.current,
+			.player {
+				width: 360px;
+			}
+
+			.player {
+				height: 203px;
+				border-radius: 0;
+			}
+
+			.title,
+			.under,
+			.after {
+				margin-right: 14px;
+				margin-left: 14px;
+			}
+		}
+	}
+
+	.suggestion {
+		display: flex;
+		gap: 10px;
+		width: 100%;
+		text-align: left;
+
+		.still {
+			position: relative;
+			display: block;
+			flex: none;
+			width: 124px;
+			height: 70px;
+		}
+
+		img {
+			display: block;
+			width: 100%;
+			height: 100%;
+			border-radius: calc(8px * var(--rounding, 1));
+			object-fit: cover;
+		}
+
+		/* two lines; the end of a longer title is cut */
+		.two {
+			display: block;
+			max-height: 2.6em;
+			overflow: hidden;
+			font-weight: 500;
+		}
+
+		.meta {
+			display: block;
+			margin-top: 3px;
+			font-size: 0.88em;
+		}
+
+		.tall & {
+			flex-direction: column;
+			gap: 8px;
+
+			.still {
+				width: 332px;
+				height: 187px;
+			}
+
+			.two {
+				font-size: 1.15em;
+			}
+		}
+	}
+
+	.duration {
+		position: absolute;
+		right: 5px;
+		bottom: 5px;
+		padding: 0 4px;
+		border-radius: 4px;
+		background: rgba(0, 0, 0, 0.8);
+		color: #ffffff;
+		font-size: 10px;
+		font-weight: 500;
+	}
+
+	.screen {
+		position: absolute;
+		top: 0;
+		left: 0;
+		width: 100%;
+		height: 100%;
+		background: #000000;
+		animation: appear 350ms ease-out both;
+	}
+
+	.opening {
+		position: absolute;
+		left: 0;
+		width: 100%;
+		object-fit: cover;
+		transform-origin: 0 0;
+		animation: open 650ms cubic-bezier(0.3, 0, 0.1, 1) both;
+	}
+
+	.credits {
+		position: absolute;
+		bottom: 0;
+		left: 0;
+		display: grid;
+		gap: 2px;
+		width: 100%;
+		padding: 60px 24px 22px;
+		background-image: linear-gradient(rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.75));
+		color: #ffffff;
+		animation: appear 400ms ease-out 500ms both;
+
+		strong {
+			overflow: hidden;
+			font-size: 1.4em;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+	}
+
 	/* ---- the Short: white on the picture, whatever the theme */
 	.page.short {
 		--card: #0f0f0f;
@@ -743,6 +1141,11 @@
 		width: 38%;
 		height: 3px;
 		background: #ff0033;
+
+		&.start {
+			width: 0;
+			animation: advance 3s linear 600ms both;
+		}
 	}
 
 	/* ---- the video */
@@ -862,20 +1265,18 @@
 	}
 
 	.pile {
+		position: absolute;
+		top: 50%;
+		left: 50%;
 		display: grid;
-		align-content: center;
-		justify-content: center;
 		gap: 12px 14px;
-		width: 100%;
-		height: 100%;
-		padding: 16px 22px;
 	}
 
 	.drop {
 		display: flex;
 		gap: 10px;
 		width: 100%;
-		max-width: 400px;
+		max-width: calc(400px / var(--size));
 		justify-self: center;
 		padding: 10px 14px;
 		border-radius: calc(14px * var(--rounding, 1));
@@ -903,6 +1304,7 @@
 
 	.initial {
 		display: grid;
+		object-fit: cover;
 		flex: none;
 		place-items: center;
 		width: 34px;
@@ -1029,6 +1431,39 @@
 		}
 	}
 
+	@keyframes appear {
+		from {
+			opacity: 0;
+		}
+	}
+
+	@keyframes open {
+		from {
+			transform: translate(var(--x), var(--y)) scale(var(--scale));
+		}
+	}
+
+	@keyframes advance {
+		to {
+			width: 4%;
+		}
+	}
+
+	@keyframes arrival {
+		0% {
+			scale: 1;
+		}
+		30% {
+			scale: 1.14;
+		}
+		65% {
+			scale: 0.98;
+		}
+		100% {
+			scale: 1;
+		}
+	}
+
 	@keyframes arrive {
 		from {
 			opacity: 0;
@@ -1039,7 +1474,7 @@
 	/* down, squeezed by the landing, then still */
 	@keyframes fall {
 		0% {
-			transform: translateY(-700px) rotate(calc(var(--tilt) * -5));
+			transform: translateY(calc(-700px / var(--size))) rotate(calc(var(--tilt) * -5));
 			animation-timing-function: cubic-bezier(0.4, 0, 0.9, 0.7);
 		}
 		55% {
@@ -1057,7 +1492,7 @@
 
 	@keyframes leave {
 		to {
-			translate: 0 750px;
+			translate: 0 calc(750px / var(--size));
 		}
 	}
 </style>

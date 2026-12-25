@@ -119,7 +119,25 @@
         "layout_search": "Search",
         "layout_rain": "Rain",
         "combo": "Then subscribe and ring the bell",
-        "rain": "One comment per line, up to 8"
+        "rain": "One comment per line, up to 8",
+        "layout_counter": "Counter",
+        "layout_next": "Watch next",
+        "count_from": "From",
+        "count_to": "To",
+        "next_url": "Video the hand clicks",
+        "next_placeholder": "YouTube link, or else the latest video",
+        "rain_source": "Comments",
+        "rain_mine": "My own",
+        "rain_video": "From the video",
+        "rain_link": "Paste a video’s link at the top of the page to see its comments.",
+        "rain_none": "This video has no comment short enough to show.",
+        "camera": "Camera",
+        "camera_still": "Still",
+        "camera_zoom": "Zoom on click",
+        "camera_follow": "Follow the hand",
+        "camera_slow": "Slow zoom",
+        "camera_punch": "Punch",
+        "sounds": "Sounds"
     },
     "cards": {
         "live": "LIVE",
@@ -161,7 +179,9 @@
         "example_call": "Yes, we want part 2!",
         "page_hint": "In the Animation tab, click “Play” to play the scene, then download it as an MP4.",
         "search": "Search",
-        "example_rain": "Finally, someone who explains it well!\nI’ve been waiting months for this video 🙌\nThanks, this saved me so much time\nWe want part 2!\nBest channel on YouTube 🔥\nSubscribed right away"
+        "example_rain": "Finally, someone who explains it well!\nI’ve been waiting months for this video 🙌\nThanks, this saved me so much time\nWe want part 2!\nBest channel on YouTube 🔥\nSubscribed right away",
+        "subscribers_word": "subscribers",
+        "up_next": "Up next"
     },
     "examples": {
         "title": "Seen in their videos",

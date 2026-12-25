@@ -119,7 +119,25 @@
         "layout_search": "Recherche",
         "layout_rain": "Pluie",
         "combo": "Enchaîner avec S’abonner et la cloche",
-        "rain": "Un commentaire par ligne, 8 au plus"
+        "rain": "Un commentaire par ligne, 8 au plus",
+        "layout_counter": "Compteur",
+        "layout_next": "À voir ensuite",
+        "count_from": "De",
+        "count_to": "Jusqu’à",
+        "next_url": "Vidéo sur laquelle la main clique",
+        "next_placeholder": "Lien YouTube, sinon la dernière vidéo",
+        "rain_source": "Commentaires",
+        "rain_mine": "Les miens",
+        "rain_video": "Ceux de la vidéo",
+        "rain_link": "Colle le lien d’une vidéo en haut de la page pour voir ses commentaires.",
+        "rain_none": "Cette vidéo n’a pas de commentaire assez court à afficher.",
+        "camera": "Caméra",
+        "camera_still": "Fixe",
+        "camera_zoom": "Zoom au clic",
+        "camera_follow": "Suit la main",
+        "camera_slow": "Zoom lent",
+        "camera_punch": "Impact",
+        "sounds": "Sons"
     },
     "cards": {
         "live": "EN DIRECT",
@@ -161,7 +179,9 @@
         "example_call": "Oui, on veut la partie 2 !",
         "page_hint": "Dans l’onglet Animation, clique sur « Voir » pour jouer la scène, puis télécharge-la en MP4.",
         "search": "Rechercher",
-        "example_rain": "Enfin quelqu’un qui explique bien !\nJ’attendais cette vidéo depuis des mois 🙌\nMerci, ça m’a fait gagner un temps fou\nOn veut la partie 2 !\nMeilleure chaîne de YouTube 🔥\nJe m’abonne direct"
+        "example_rain": "Enfin quelqu’un qui explique bien !\nJ’attendais cette vidéo depuis des mois 🙌\nMerci, ça m’a fait gagner un temps fou\nOn veut la partie 2 !\nMeilleure chaîne de YouTube 🔥\nJe m’abonne direct",
+        "subscribers_word": "abonnés",
+        "up_next": "À suivre"
     },
     "examples": {
         "title": "Vu dans leurs vidéos",

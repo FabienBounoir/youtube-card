@@ -31,6 +31,7 @@
 				class:black={config.subscribeStyle === 'black'}
 				class:subscribed
 				data-step="1"
+				data-sound={bell ? 'pop' : 'bell'}
 				aria-pressed={subscribed}
 				on:click={toggle}
 			>
@@ -61,6 +62,7 @@
 				class="bell"
 				class:notified
 				data-step="2"
+				data-sound="bell"
 				aria-pressed={notified}
 				title={$_('cards.all_notifications')}
 				on:click={() => (notified = !notified)}

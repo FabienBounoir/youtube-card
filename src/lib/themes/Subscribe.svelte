@@ -65,6 +65,7 @@
 				<button
 					class="subscribe-button"
 					class:subscribed={isSubscribed}
+					data-sound="pop"
 					aria-pressed={isSubscribed}
 					on:click={toggleSubscribe}
 					type="button"
@@ -91,6 +92,7 @@
 					<button
 						class="notification-button"
 						class:active={showNotifications}
+						data-sound="bell"
 						on:click={toggleNotifications}
 						type="button"
 						aria-pressed={showNotifications}

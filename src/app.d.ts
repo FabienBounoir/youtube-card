@@ -8,6 +8,7 @@ declare global {
 			// and before and after a page's scene
 			'on:restart'?: () => void;
 			'on:rest'?: () => void;
+			'on:clock'?: (event: CustomEvent<number>) => void;
 		}
 	}
 	namespace App {

@@ -14,7 +14,8 @@
 		findChannel,
 		findCommentId,
 		findVideoId,
-		isPageLayout
+		isPageLayout,
+		layoutOf
 	} from '$lib/video';
 
 	/** @type {any} */
@@ -30,6 +31,12 @@
 		pageFormat: '16:9', // or '9:16'
 		combo: false, // after the like, subscribe and ring the bell
 		rain: '', // the comments that fall, one per line
+		rainSource: 'mine', // or 'video', for its real comments
+		countFrom: null, // null: see countRange()
+		countTo: null,
+		nextUrl: '', // the video to watch next
+		camera: 'zoom',
+		sounds: false,
 		written: '', // the comment typed on that page
 		verified: false, // YouTube's API does not tell
 		displayChannel: true,
@@ -110,12 +117,15 @@
 	};
 
 	/**
-	 * Whether a style shows the banner, which is not always loaded.
+	 * Whether a style shows the banner or the latest videos, which are not always loaded.
 	 * @param {string} style
 	 * @param {any} config
 	 */
 	const needsBanner = (style, config) =>
-		style === 'channel' || (style === 'subscribe' && isPageLayout({ ...config, style }));
+		style === 'channel' ||
+		(style === 'subscribe' && isPageLayout({ ...config, style })) ||
+		// for the other videos
+		(style === 'likes' && layoutOf({ ...config, style }) === 'next');
 
 	/** @param {object} body */
 	const fetchInfo = async (body) => {
@@ -252,6 +262,46 @@
 			needsBanner(config.style, config),
 			!!config.creatorHeart
 		);
+
+	/** What was asked for last, or a failure would be retried forever. */
+	let extraAsked = '';
+
+	/**
+	 * The real comments of the rain, or the video to watch next, once the card itself is there.
+	 * @param {any} config
+	 * @param {any} card
+	 * @param {boolean} busy
+	 */
+	const completeExtras = async (config, card, busy) => {
+		if (busy || !card) return;
+		const layout = layoutOf(config);
+		const nextId = findVideoId(config.nextUrl);
+		if (layout === 'next' && !nextId && card.next) {
+			data = { ...card, next: undefined };
+			return;
+		}
+		const wanted =
+			layout === 'rain' && config.rainSource === 'video' && !card.comments
+				? { only: 'comments', videoId: findVideoId(config.url) }
+				: layout === 'next' && card.next?.id !== nextId
+					? { only: 'summary', videoId: nextId }
+					: null;
+		if (!wanted?.videoId) return;
+
+		const asked = `${wanted.only} ${wanted.videoId} ${cardKey(config.url)}`;
+		if (extraAsked === asked) return;
+		extraAsked = asked;
+		try {
+			const found = await fetchInfo(wanted);
+			// another card or another link meanwhile
+			if (extraAsked !== asked) return;
+			data = { ...data, [wanted.only === 'comments' ? 'comments' : 'next']: found };
+		} catch {
+			if (extraAsked === asked) snacks.error($_('configuration.error_when_fetching'));
+		}
+	};
+
+	$: if (mounted) completeExtras(config, data, loading);
 
 	// The clipboard is only readable while the page has focus, so check when the user comes back.
 	const pasteFromClipboard = async () => {

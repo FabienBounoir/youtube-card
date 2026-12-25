@@ -21,6 +21,14 @@ const STYLES = {
 
 /** @type {Record<string, string>} */
 const MOTIONS = { bounce: 'Rebond', slide: 'Glisse', pop: 'Pop', drop: 'Chute' };
+/** @type {Record<string, string>} */
+const LAYOUTS = {
+	page: 'Page YouTube',
+	search: 'Recherche',
+	counter: 'Compteur',
+	next: 'À voir ensuite',
+	rain: 'Pluie'
+};
 const SCENES = ['16:9', '1:1', '9:16'];
 
 /**
@@ -68,6 +76,8 @@ export const POST = async ({ request, url: page }) => {
 	const fields = [
 		['Carte', style],
 		['Chaîne', text(body.channel, 100)],
+		['Présentation', Object.hasOwn(LAYOUTS, body.layout) ? LAYOUTS[body.layout] : ''],
+		['Format', body.format === '9:16' ? '9:16' : ''],
 		['Fond', SCENES.includes(body.scene) ? body.scene : ''],
 		['Animation', Object.hasOwn(MOTIONS, body.motion) ? MOTIONS[body.motion] : '']
 	];

@@ -1,4 +1,6 @@
 import { tick } from 'svelte';
+import { createCamera } from './camera.js';
+import { createSpeaker } from './sound.js';
 import { keystrokes } from './timeline.js';
 
 // The white glove that points at links, as on a Mac.
@@ -15,8 +17,13 @@ export const CURSOR = {
 };
 
 /**
- * x, y: where the fingertip is; tilt in degrees; press from 0 to 1, when fully pushed
- * @typedef {{ x: number, y: number, tilt: number, press: number }} Cursor
+ * x, y: where the fingertip is; tilt in degrees; press from 0 to 1, when fully pushed; view: what
+ * the camera shows
+ * @typedef {{ x: number, y: number, tilt: number, press: number, view: import('./camera.js').View }} Cursor
+ *
+ * side: where the hand comes from and goes back to; pace: of the typing, one of PACES;
+ * camera: one of CAMERAS, for pages
+ * @typedef {{ side?: 'bottom-right' | 'bottom-left' | 'top', pace?: string, camera?: string }} Direction
  */
 
 /** How a hand speeds up and slows down between two points. @param {number} t */
@@ -30,16 +37,15 @@ const reach = (t) => t ** 3 * (10 - 15 * t + 6 * t ** 2);
  * key, whose detail is the text so far.
  * @param {HTMLElement} frame
  * @param {(cursor: Cursor) => Promise<number>} nextFrame shows one frame and returns the time, in ms
- * @param {() => void} [onClick]
- * @param {'bottom-right' | 'bottom-left' | 'top'} [side] where the hand comes from and goes back to
- * @param {string} [pace] of the typing, one of PACES
+ * @param {Direction} direction
+ * @param {{ onChange?: () => void, onSound?: (kind: import('./sound.js').Sound, delay?: number) => void }} [listeners]
+ *   onChange: the page is not the same any more; onSound: one starts, now or after a delay in ms
  */
 export const perform = async (
 	frame,
 	nextFrame,
-	onClick = () => {},
-	side = 'bottom-right',
-	pace = 'normal'
+	{ side = 'bottom-right', pace = 'normal', camera = 'still' },
+	{ onChange = () => {}, onSound = () => {} } = {}
 ) => {
 	/** @type {WeakSet<HTMLButtonElement>} */
 	const clicked = new WeakSet();
@@ -67,6 +73,31 @@ export const perform = async (
 	/** @type {HTMLButtonElement | null} */
 	let pushed = null;
 
+	const film = createCamera(page ? camera : 'still', frame.offsetWidth, frame.offsetHeight);
+	/** @type {import('./camera.js').Focus | null} */
+	let focus = null;
+	let elapsed = 0;
+	let hit = Infinity;
+
+	/** Where an element is in the page. @param {Element} element */
+	const measure = (element) => {
+		const whole = page ?? frame;
+		// Not as the camera of the preview shows it now: it may lean.
+		const { transform } = whole.style;
+		if (page) whole.style.transform = '';
+		const box = element.getBoundingClientRect();
+		const origin = whole.getBoundingClientRect();
+		if (page) whole.style.transform = transform;
+		// the preview of a page is scaled to the room there is
+		const zoom = origin.width / whole.offsetWidth;
+		return {
+			x: (box.left - origin.left) / zoom,
+			y: (box.top - origin.top) / zoom,
+			width: box.width / zoom,
+			height: box.height / zoom
+		};
+	};
+
 	/** @param {{ x: number, y: number }} to */
 	const show = async (to) => {
 		const before = { x: at.x, time };
@@ -75,10 +106,17 @@ export const perform = async (
 		const x = to.x + 1.3 * Math.sin(time / 540) + 0.5 * Math.sin(time / 190);
 		const y = to.y + 1.1 * Math.sin(time / 430 + 1) + press * 2;
 		if (pushed && pushed.dataset.text === undefined) pushed.style.scale = String(1 - 0.06 * press);
-		time = await nextFrame({ x, y, tilt, press });
+		const view = film({
+			time,
+			elapsed,
+			hand: focus && !page?.dataset.length ? to : focus ?? to,
+			focus,
+			hit
+		});
+		time = await nextFrame({ x, y, tilt, press, view });
 
 		// Both follow with a little delay, whatever the number of frames per second.
-		const elapsed = Math.max(1, time - before.time);
+		elapsed = Math.max(1, time - before.time);
 		const lean = Math.max(-16, Math.min(16, ((to.x - before.x) / elapsed) * 22));
 		tilt += (lean - tilt) * (1 - Math.exp(-elapsed / 90));
 		press += ((pushed ? 1 : 0) - press) * (1 - Math.exp(-elapsed / 38));
@@ -119,8 +157,24 @@ export const perform = async (
 
 	// Nothing to click: the page plays by itself.
 	if (page?.dataset.length) {
-		onClick();
-		await wait(Number(page.dataset.length));
+		onChange();
+		for (const { kind, time } of JSON.parse(page.dataset.cues ?? '[]')) onSound(kind, time);
+		focus = {
+			x: frame.offsetWidth / 2,
+			y: frame.offsetHeight / 2,
+			width: frame.offsetWidth * 0.48
+		};
+		// A page with a clock is told the time, until the one it asks for.
+		const clock = Number(page.dataset.clock ?? 0);
+		while (time < Number(page.dataset.length)) {
+			if (clock && hit === Infinity) {
+				page.dispatchEvent(new CustomEvent('clock', { detail: time }));
+				if (time >= clock) hit = time;
+				await tick();
+				onChange();
+			}
+			await show(at);
+		}
 		page.dispatchEvent(new CustomEvent('rest'));
 		return;
 	}
@@ -131,37 +185,52 @@ export const perform = async (
 		const button = buttons().find((button) => !clicked.has(button));
 		if (!button) break;
 		clicked.add(button);
-		const box = button.getBoundingClientRect();
-		const origin = frame.getBoundingClientRect();
-		// the preview of a page is scaled to the room there is
-		const zoom = origin.width / frame.offsetWidth;
+		const box = measure(button);
 		// A little off centre, not to hide what the button says.
 		const target = {
-			x: (box.left - origin.left + box.width * 0.62) / zoom,
-			y: (box.top - origin.top + box.height * 0.62) / zoom
+			x: box.x + box.width * 0.62,
+			y: box.y + box.height * 0.62
+		};
+		focus = {
+			x: box.x + box.width / 2,
+			y: box.y + box.height / 2,
+			width: box.width
 		};
 		if (!first) await move(target, 620, { bend: 0.22, pace: 0.8, overshoot: 3 });
 		else await move(target, 1050, { bend: -0.16, pace: 0.72, overshoot: 9 });
 		await wait(130);
 
 		pushed = button;
+		onSound('press');
 		await wait(130);
 		pushed = null;
 		button.style.scale = '';
 		button.click();
+		hit = time;
+		onSound('release');
+		const effect = /** @type {import('./sound.js').Sound | undefined} */ (button.dataset.sound);
+		if (effect) onSound(effect, 20);
+		// what this button brings is elsewhere on the page
+		if (button.dataset.release !== undefined) focus = null;
 		await tick();
-		onClick();
+		onChange();
 		if (button.dataset.text !== undefined) {
 			const type = async (/** @type {string} */ detail) => {
 				button.dispatchEvent(new CustomEvent('type', { detail }));
 				await tick();
-				onClick();
+				onChange();
+				// the camera reads along
+				const caret = button.querySelector('.caret');
+				if (!caret) return;
+				const { x, y, height } = measure(caret);
+				focus = { x: x + 30, y: y + height, width: 200 };
 			};
 			await type('');
 			// out of the way, not to hide what is typed
 			await move({ x: at.x + 40, y: at.y + 95 }, 550, { bend: 0.15, pace: 0.9, overshoot: 0 });
 			for (const { text, delay } of keystrokes(button.dataset.text, pace)) {
 				await type(text);
+				onSound('key');
 				await wait(delay);
 			}
 			await wait(300);
@@ -170,39 +239,45 @@ export const perform = async (
 		// The burst, then the bell that slides in: see Burst.svelte and Subscribe.svelte.
 		await wait(1000);
 	}
+	focus = null;
 	await move(away, 800, { bend: 0.14, pace: 1.15, overshoot: 0 });
 	await wait(350);
 };
 
 /**
  * @param {HTMLElement} frame
- * @param {boolean} showCursor
- * @param {'bottom-right' | 'bottom-left' | 'top'} [side]
- * @param {string} [pace] of the typing
+ * @param {Direction & { showCursor: boolean, sounds: boolean }} options
  */
-export const previewPerformance = async (frame, showCursor, side, pace) => {
+export const previewPerformance = async (frame, { showCursor, sounds, ...direction }) => {
 	const pointer = document.createElement('div');
 	pointer.className = 'pointer';
 	pointer.setAttribute('aria-hidden', 'true');
 	pointer.style.cssText = `position: absolute; z-index: 1; left: 0; top: 0; pointer-events: none; transform-origin: 0 0; width: ${CURSOR.size}px; height: ${CURSOR.size}px`;
 	pointer.innerHTML = `<svg viewBox="${CURSOR.tip.x} ${CURSOR.tip.y} ${CURSOR.box} ${CURSOR.box}" width="100%" height="100%" overflow="visible" style="display: block" fill="none" stroke="#000" stroke-width="${CURSOR.stroke}" stroke-linejoin="round" stroke-linecap="round"><path fill="#fff" d="${CURSOR.hand}"/><path d="${CURSOR.fingers}"/></svg>`;
 	if (showCursor) frame.append(pointer);
+	const page = /** @type {HTMLElement | null} */ (frame.querySelector('.page'));
+	if (page) page.style.transformOrigin = '0 0';
+	const speaker = sounds ? createSpeaker() : null;
 
 	const start = performance.now();
 	try {
 		await perform(
 			frame,
-			async ({ x, y, tilt, press }) => {
-				pointer.style.transform = `translate(${x}px, ${y}px) rotate(${tilt}deg) scale(${1 - 0.15 * press})`;
+			async ({ x, y, tilt, press, view }) => {
+				const camera = `translate(${frame.offsetWidth / 2}px, ${frame.offsetHeight / 2}px) rotate(${view.roll}deg) scale(${view.zoom})`;
+				if (page) page.style.transform = `${camera} translate(${-view.x}px, ${-view.y}px)`;
+				pointer.style.transform = `${camera} translate(${x - view.x}px, ${y - view.y}px) rotate(${tilt}deg) scale(${1 - 0.15 * press})`;
 				const now = await new Promise((resolve) => requestAnimationFrame(resolve));
 				if (!frame.isConnected) throw new Error('The card was replaced');
 				return now - start;
 			},
-			undefined,
-			side,
-			pace
+			direction,
+			{ onSound: speaker?.play }
 		);
 	} finally {
 		pointer.remove();
+		if (page) page.style.transform = '';
+		// once the last sound has faded
+		if (speaker) setTimeout(speaker.close, 1500);
 	}
 };

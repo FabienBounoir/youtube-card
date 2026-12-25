@@ -72,12 +72,12 @@ export const formatDuration = (totalSeconds) => {
 
 /**
  * Beside the card, the scenes some styles have, which fill the picture: a page of YouTube, a search
- * that finds the channel, a rain of comments.
+ * that finds the channel, a count that climbs, the next video to watch, a rain of comments.
  * @type {Record<string, string[]>}
  */
 export const LAYOUTS = {
-	subscribe: ['card', 'page', 'search'],
-	likes: ['card', 'page'],
+	subscribe: ['card', 'page', 'search', 'counter'],
+	likes: ['card', 'page', 'next'],
 	comment: ['card', 'page', 'rain']
 };
 

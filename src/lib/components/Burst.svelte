@@ -14,12 +14,15 @@
 	/** Fewer pieces, closer to the button. */
 	export let soft = false;
 
-	const count = soft ? 10 : 18;
+	/** How far the pieces go, and how many there are, compared with a button's. */
+	export let reach = 1;
+
+	const count = Math.round((soft ? 10 : 18) * reach);
 
 	// Even angles keep the burst centred; the jitter stays smaller than the space between two.
 	const particles = Array.from({ length: count }, (_, i) => {
 		const angle = ((i + (Math.random() - 0.5) * 0.5) / count) * 2 * Math.PI;
-		const distance = ((i % 2 ? 34 : 58) + Math.random() * 10) * (soft ? 0.6 : 1);
+		const distance = ((i % 2 ? 34 : 58) + Math.random() * 10) * (soft ? 0.6 : 1) * reach;
 		const isIcon = i % 3 === 0;
 		return {
 			isIcon,
