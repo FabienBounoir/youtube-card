@@ -118,12 +118,66 @@ const channelDetails = async (channelInfo, full, popular = false) => {
     };
 };
 
+const LONGEST_COMMENT = 140;
+
+/**
+ * The best comments of a video that are short enough to be shown whole: cutting one could change
+ * what its author says.
+ * @param {string} videoId
+ */
+const bestComments = async (videoId) => {
+    /** @type {any[]} */
+    let threads = [];
+    try {
+        threads = await youtube("commentThreads", {
+            part: "snippet", videoId, order: "relevance", maxResults: 50, textFormat: "plainText"
+        });
+    } catch {
+        // comments are turned off on this video
+    }
+    const comments = threads
+        .map(({ snippet }) => snippet.topLevelComment.snippet)
+        .filter(({ textDisplay }) => textDisplay?.trim() && textDisplay.length <= LONGEST_COMMENT)
+        .slice(0, 6);
+    return Promise.all(comments.map(async (comment) => ({
+        author: comment.authorDisplayName || "@",
+        // a missing picture leaves the initial
+        avatar: comment.authorProfileImageUrl
+            ? await imageToBase64(comment.authorProfileImageUrl.replace(/=s\d+/, "=s120")).catch(() => "")
+            : "",
+        text: comment.textDisplay.replace(/\s+/g, " ").trim()
+    })));
+};
+
+/** What a suggestion shows of a video. @param {string} videoId */
+const videoSummary = async (videoId) => {
+    const [video] = await youtube("videos", { part: "snippet,contentDetails", id: videoId });
+    if (!video) return null;
+    dayjs.extend(duration);
+    const { maxres, high, default: small } = video.snippet.thumbnails ?? {};
+    return {
+        id: videoId,
+        title: video.snippet.title,
+        channel: video.snippet.channelTitle,
+        thumbnail: await imageToBase64((maxres ?? high ?? small).url),
+        duration: formatDuration(dayjs.duration(video.contentDetails?.duration).asSeconds())
+    };
+};
+
 /**
  * @type {import("./$types").RequestHandler}
  */
 export const POST = async ({ request }) => {
     // full: see channelDetails()
-    const { videoId, commentId, channel, full, popular, language } = await request.json();
+    // only: "comments" or "summary", to complete a card already loaded
+    const { videoId, commentId, channel, full, popular, language, only } = await request.json();
+
+    if (only) {
+        if (typeof videoId !== "string" || !videoId) return error(400, "Missing link");
+        if (only === "comments") return json(await bestComments(videoId));
+        const summary = await videoSummary(videoId);
+        return summary ? json(summary) : error(404, "Video not found");
+    }
 
     if (!videoId) {
         if (typeof channel !== "string" || !channel) return error(400, "Missing link");

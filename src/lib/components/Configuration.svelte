@@ -4,12 +4,15 @@
 	import { animateCard, previewAnimation } from '$lib/animate';
 	import { previewPerformance } from '$lib/perform';
 	import { canRecord, cardOptions, recordAnimation } from '$lib/record';
-	import { encodeConfig } from '$lib/video';
+	import { CAMERAS } from '$lib/camera';
+	import { countRange } from '$lib/counter';
+	import { canRecordSound } from '$lib/sound';
+	import { encodeConfig, findVideoId, layoutOf, LAYOUTS } from '$lib/video';
 	import { domToBlob } from 'modern-screenshot';
 	import { onMount } from 'svelte';
 	import { slide } from 'svelte/transition';
 	import { _ } from 'svelte-i18n';
-	import { MOTION_NAMES } from '$lib/timeline';
+	import { keystrokes, MOTION_NAMES } from '$lib/timeline';
 	import { AVATAR_STYLES, avatarUrl, initialColour, nameFor, newSeed } from '$lib/anon';
 	import { CUSTOM_DEFAULTS } from '$lib/defaults';
 	import Choice from './Choice.svelte';
@@ -23,6 +26,7 @@
 	let canCopyImage = false;
 
 	let canExportVideo = false;
+	let canRecordSounds = false;
 	let progress = 0;
 
 	/** @type {'copy' | 'download' | 'video' | 'preview' | null} */
@@ -35,6 +39,15 @@
 	const scenes = [null, '16:9', '1:1', '9:16'];
 
 	$: isButton = ['likes', 'subscribe'].includes(config.style);
+	$: layout = layoutOf(config);
+	$: isPage = layout !== 'card';
+	$: isTall = isPage && config.pageFormat === '9:16';
+	// likes and subscribe, once vertical: see Page.svelte
+	// nothing to click: the scene plays by itself
+	$: isAutomatic = ['rain', 'counter'].includes(layout);
+	$: isShort = isTall && layout === 'page' && isButton;
+	// animated by the cursor, rather than coming in and out of the screen
+	$: isPerformed = isButton || isPage;
 	$: isVideoCard = ['computer', 'mobile'].includes(config.style);
 
 	/** @type {Record<string, [string, string][]>} */
@@ -50,8 +63,27 @@
 		]
 	};
 
+	/** @type {Record<string, [string, string][]>} */
+	const pageToggles = {
+		subscribe: [
+			['displayBanner', 'display_banner'],
+			['displayMeta', 'display_statistics'],
+			['verified', 'verified']
+		],
+		likes: [
+			['displayMeta', 'display_statistics'],
+			['verified', 'verified']
+		],
+		comment: []
+	};
+
+	/** @type {[string, string][]} */
+	const shortToggles = [['verified', 'verified']];
+
 	$: toggles =
-		togglesByStyle[config.style] ??
+		(isShort || layout === 'counter'
+			? shortToggles
+			: (isPage ? pageToggles : togglesByStyle)[config.style]) ??
 		(isVideoCard
 			? [
 					['displayChannel', 'display_channel'],
@@ -67,11 +99,13 @@
 	// A channel link brings no video to show.
 	$: needsVideo = data?.isChannel ? ['computer', 'mobile', 'likes'] : [];
 
+	$: range = countRange(config, data?.subscribers);
+
 	$: sliders = [
 		{ key: 'rounding', label: 'rounding', min: 0, max: 5 },
 		{ key: 'textSize', label: 'text_size', min: 0.5, max: 1.5 },
 		{ key: 'spacing', label: 'spacing', min: 0, max: 2 }
-	];
+	].filter(({ key }) => !isPage || key !== 'spacing');
 
 	/**
 	 * @param {'download' | 'copy' | 'video'} kind
@@ -91,8 +125,10 @@
 				url: config.url,
 				title: data.title,
 				channel: data.channel,
-				scene: isButton ? null : config.scene,
-				motion: kind === 'video' && !isButton ? config.motion : null
+				scene: isPerformed ? null : config.scene,
+				layout,
+				format: isTall ? '9:16' : null,
+				motion: kind === 'video' && !isPerformed ? config.motion : null
 			})
 		}).catch(() => {});
 	};
@@ -101,7 +137,7 @@
 		// The scene wraps the card, so when there is one it comes first in document order.
 		const node = /** @type {HTMLElement} */ (
 			document.querySelector(
-				'.scene, .youtube-card, .comment-card, .channel-card, .likes-card, .subscribe-card'
+				'.page-frame, .scene, .youtube-card, .comment-card, .channel-card, .likes-card, .subscribe-card'
 			)
 		);
 		const blob = await domToBlob(node, cardOptions(node, 1 + (config.size || 1)));
@@ -122,19 +158,44 @@
 		setTimeout(() => URL.revokeObjectURL(href), 10000);
 	};
 
+	/** About how long the scene of perform.js lasts, in seconds, for the progress shown. */
+	const performanceLength = () => {
+		const page = /** @type {HTMLElement | null} */ (document.querySelector('.page'));
+		if (page?.dataset.length) return Number(page.dataset.length) / 1000;
+		const isWritten = isPage && config.style === 'comment';
+		const typed =
+			layout === 'search'
+				? data.channel
+				: isWritten
+					? config.written || $_('cards.example_call')
+					: '';
+		const typing = keystrokes(typed, config.pace).reduce((sum, { delay }) => sum + delay, 0) / 1000;
+		const isCombo = layout === 'page' && config.style === 'likes' && config.combo;
+		const isCard = config.style === 'subscribe' && !isPage;
+		const clicks = layout === 'search' ? 4 : isCombo ? 3 : isWritten || isCard ? 2 : 1;
+		return 1.8 + 1.9 * clicks + typing;
+	};
+
+	const direction = () => ({
+		showCursor: config.displayCursor,
+		side: config.handFrom,
+		pace: config.pace,
+		// a green screen has nothing around to come closer to
+		camera: isPage && layout !== 'rain' ? config.camera : 'still',
+		sounds: canRecordSounds && config.sounds
+	});
+
 	const downloadVideo = async () => {
 		action = 'video';
 		progress = 0;
 		try {
 			const onProgress = (/** @type {number} */ value) => (progress = value);
-			const video = isButton
+			const length = performanceLength();
+			const video = isPerformed
 				? await recordAnimation(
 						/** @type {HTMLElement} */ (document.querySelector('.frame')),
-						config.displayCursor,
-						config.handFrom,
-						// about how long the scene of each card lasts
-						(seconds) =>
-							onProgress(Math.min(0.99, seconds / (config.style === 'likes' ? 3.7 : 5.6)))
+						direction(),
+						(seconds) => onProgress(Math.min(0.99, seconds / length))
 					)
 				: await animateCard(
 						/** @type {HTMLElement} */ (document.querySelector(ANIMATED)),
@@ -188,9 +249,9 @@
 	const preview = async () => {
 		action = 'preview';
 		try {
-			if (isButton) {
+			if (isPerformed) {
 				const frame = /** @type {HTMLElement} */ (document.querySelector('.frame'));
-				await previewPerformance(frame, config.displayCursor, config.handFrom);
+				await previewPerformance(frame, direction());
 			} else {
 				const card = /** @type {HTMLElement} */ (document.querySelector(ANIMATED));
 				const frame = /** @type {HTMLElement} */ (card.closest('.scene, .stage'));
@@ -240,6 +301,7 @@
 
 	onMount(() => {
 		canExportVideo = canRecord();
+		canRecordSound().then((can) => (canRecordSounds = can));
 		canCopyImage = typeof ClipboardItem !== 'undefined';
 	});
 </script>
@@ -311,7 +373,107 @@
 
 	<div class="panel" role="tabpanel" aria-label={$_(`configuration.tab_${tab}`)}>
 		{#if tab === 'card'}
-			{#if config.style === 'comment'}
+			{#if LAYOUTS[config.style]}
+				<Choice
+					label={$_('configuration.layout')}
+					value={layout}
+					options={LAYOUTS[config.style]}
+					text={(layout) => $_(`configuration.layout_${layout}`)}
+					on:pick={(event) => (config.layout = event.detail)}
+				/>
+			{/if}
+
+			{#if isPage}
+				<Choice
+					label={$_('configuration.format')}
+					value={isTall ? '9:16' : '16:9'}
+					options={['16:9', '9:16']}
+					text={String}
+					on:pick={(event) => (config.pageFormat = event.detail)}
+				/>
+				{#if config.style === 'likes' && layout === 'page'}
+					<label class="row">
+						<span>{$_('configuration.combo')}</span>
+						<input type="checkbox" role="switch" class="switch" bind:checked={config.combo} />
+					</label>
+				{/if}
+			{/if}
+
+			{#if layout === 'counter'}
+				<div class="range">
+					<label class="field">
+						<span>{$_('configuration.count_from')}</span>
+						<input
+							type="number"
+							min="0"
+							bind:value={config.countFrom}
+							placeholder={String(range.from)}
+						/>
+					</label>
+					<label class="field">
+						<span>{$_('configuration.count_to')}</span>
+						<input
+							type="number"
+							min="0"
+							bind:value={config.countTo}
+							placeholder={String(range.to)}
+						/>
+					</label>
+				</div>
+			{:else if layout === 'next'}
+				<label class="field">
+					<span>{$_('configuration.next_url')}</span>
+					<input
+						type="text"
+						inputmode="url"
+						bind:value={config.nextUrl}
+						placeholder={$_('configuration.next_placeholder')}
+					/>
+				</label>
+			{:else if layout === 'rain'}
+				<Choice
+					label={$_('configuration.rain_source')}
+					bind:value={config.rainSource}
+					options={['mine', 'video']}
+					text={(source) => $_(`configuration.rain_${source}`)}
+				/>
+				{#if config.rainSource === 'video' && !data?.comments?.length}
+					<p class="hint">
+						{$_(
+							findVideoId(config.url) && data?.comments
+								? 'configuration.rain_none'
+								: 'configuration.rain_link'
+						)}
+					</p>
+				{/if}
+			{/if}
+
+			{#if layout === 'rain' && config.rainSource === 'video'}
+				<label class="row">
+					<span>{$_('configuration.anonymize')}</span>
+					<input type="checkbox" role="switch" class="switch" bind:checked={config.anonymize} />
+				</label>
+			{:else if layout === 'rain'}
+				<label class="field">
+					<span>{$_('configuration.rain')}</span>
+					<textarea
+						rows="6"
+						bind:value={config.rain}
+						placeholder={$_('cards.example_rain')}
+						maxlength="600"
+					></textarea>
+				</label>
+			{:else if isPage && config.style === 'comment'}
+				<label class="field">
+					<span>{$_('configuration.written')}</span>
+					<input
+						type="text"
+						bind:value={config.written}
+						placeholder={$_('cards.example_call')}
+						maxlength="200"
+					/>
+				</label>
+			{:else if config.style === 'comment'}
 				<div class="group">
 					<h2>{$_('configuration.format')}</h2>
 					<div class="chips">
@@ -343,33 +505,37 @@
 				</label>
 			{/if}
 
-			<div class="group">
-				<h2>{$_('configuration.display')}</h2>
-				<div class="chips">
-					{#each toggles as [key, label]}
-						<button
-							type="button"
-							aria-pressed={!!config[key]}
-							on:click={() => (config[key] = !config[key])}>{$_(`configuration.${label}`)}</button
-						>
-					{/each}
+			{#if toggles.length}
+				<div class="group">
+					<h2>{$_('configuration.display')}</h2>
+					<div class="chips">
+						{#each toggles as [key, label]}
+							<button
+								type="button"
+								aria-pressed={!!config[key]}
+								on:click={() => (config[key] = !config[key])}>{$_(`configuration.${label}`)}</button
+							>
+						{/each}
+					</div>
 				</div>
-			</div>
+			{/if}
 
-			<div class="group">
-				<h2>{$_('configuration.theme')}</h2>
-				<div class="chips">
-					{#each ['light', 'dark', 'tinted'] as theme}
-						<button
-							type="button"
-							aria-pressed={theme === (config.theme === 'white' ? 'light' : config.theme)}
-							on:click={() => (config.theme = theme)}>{$_(`configuration.${theme}`)}</button
-						>
-					{/each}
+			{#if !isShort}
+				<div class="group">
+					<h2>{$_('configuration.theme')}</h2>
+					<div class="chips">
+						{#each ['light', 'dark', 'tinted'] as theme}
+							<button
+								type="button"
+								aria-pressed={theme === (config.theme === 'white' ? 'light' : config.theme)}
+								on:click={() => (config.theme = theme)}>{$_(`configuration.${theme}`)}</button
+							>
+						{/each}
+					</div>
 				</div>
-			</div>
+			{/if}
 
-			{#if !isButton}
+			{#if !isPerformed}
 				<div class="group">
 					<h2>{$_('configuration.background')}</h2>
 					<div class="chips">
@@ -399,7 +565,24 @@
 				<output>x{config.size || 1}</output>
 			</label>
 		{:else if tab === 'animation'}
-			{#if isButton}
+			{#if layout === 'rain'}
+				<label class="row">
+					<span>{$_('configuration.seconds')}</span>
+					<input type="range" bind:value={config.seconds} min="1" max="10" step="1" />
+					<output>{config.seconds} s</output>
+				</label>
+				<label class="row">
+					<span>{$_('configuration.exit_screen')}</span>
+					<input type="checkbox" role="switch" class="switch" bind:checked={config.exitScreen} />
+				</label>
+			{:else if layout === 'counter'}
+				<Choice
+					label={$_('configuration.speed')}
+					bind:value={config.pace}
+					options={['slow', 'normal', 'fast']}
+					text={(pace) => $_(`configuration.speed_${pace}`)}
+				/>
+			{:else if isPerformed}
 				<label class="row">
 					<span>{$_('configuration.display_cursor')}</span>
 					<input type="checkbox" role="switch" class="switch" bind:checked={config.displayCursor} />
@@ -412,12 +595,14 @@
 						text={(side) => $_(`configuration.hand_${side.replace('-', '_')}`)}
 					/>
 				{/if}
-				<Choice
-					label={$_('configuration.burst')}
-					bind:value={config.burst}
-					options={['strong', 'soft', 'none']}
-					text={(power) => $_(`configuration.burst_${power}`)}
-				/>
+				{#if config.style === 'comment' || layout === 'search'}
+					<Choice
+						label={$_('configuration.typing_speed')}
+						bind:value={config.pace}
+						options={['slow', 'normal', 'fast']}
+						text={(pace) => $_(`configuration.speed_${pace}`)}
+					/>
+				{/if}
 			{:else}
 				<Choice
 					label={$_('configuration.animation')}
@@ -457,6 +642,36 @@
 					<input type="checkbox" role="switch" class="switch" bind:checked={config.exitScreen} />
 				</label>
 			{/if}
+
+			{#if isPerformed}
+				{#if config.style !== 'comment' && layout !== 'next'}
+					<Choice
+						label={$_('configuration.burst')}
+						bind:value={config.burst}
+						options={['strong', 'soft', 'none']}
+						text={(power) => $_(`configuration.burst_${power}`)}
+					/>
+				{/if}
+				{#if isPage && layout !== 'rain'}
+					<Choice
+						label={$_('configuration.camera')}
+						value={config.camera}
+						options={CAMERAS.filter((camera) => camera !== 'follow' || !isAutomatic)}
+						text={(camera) => $_(`configuration.camera_${camera}`)}
+						disabled={!!action}
+						on:pick={(event) => {
+							config.camera = event.detail;
+							preview();
+						}}
+					/>
+				{/if}
+				{#if canRecordSounds}
+					<label class="row">
+						<span>{$_('configuration.sounds')}</span>
+						<input type="checkbox" role="switch" class="switch" bind:checked={config.sounds} />
+					</label>
+				{/if}
+			{/if}
 		{:else}
 			<p class="hint">{$_('configuration.custom_hint')}</p>
 			{#each sliders as { key, label, min, max }}
@@ -493,7 +708,7 @@
 					<span>{$_('configuration.progress_color')}</span>
 					<input type="color" class="colour" bind:value={config.progressColor} />
 				</label>
-			{:else if config.style === 'comment'}
+			{:else if config.style === 'comment' && !isPage}
 				<div class="group">
 					<h2>{$_('configuration.style_comment')}</h2>
 					<label class="row">
@@ -780,11 +995,29 @@
 
 	.number,
 	.viewer input,
-	.field input {
+	.field input,
+	.field textarea {
 		padding: 0.45rem 0.6rem;
 		border: 1px solid var(--line);
 		border-radius: 0.5rem;
 		background: var(--bg);
+	}
+
+	.range {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 0.6rem;
+
+		input {
+			width: 100%;
+		}
+	}
+
+	.field textarea {
+		color: inherit;
+		font: inherit;
+		line-height: 1.4;
+		resize: vertical;
 	}
 
 	.row .number {
